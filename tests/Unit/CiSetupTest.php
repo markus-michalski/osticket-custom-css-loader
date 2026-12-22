@@ -26,7 +26,11 @@ class CiSetupTest extends TestCase
 
         // Top level, so every job inherits it
         $this->assertMatchesRegularExpression('/^permissions:\n  contents: read\n(?!  )/m', $workflow);
-        $this->assertDoesNotMatchRegularExpression('/^\s*[\w-]+:\s*write\b|write-all/m', $workflow);
+        // Block or flow style, quoted or not
+        $this->assertDoesNotMatchRegularExpression(
+            '/^\s*(?:permissions:\s*\{[^}]*)?\b[\w-]+:\s*["\']?write\b|write-all/m',
+            $workflow
+        );
     }
 
     #[Test]
@@ -64,7 +68,10 @@ class CiSetupTest extends TestCase
         $this->assertMatchesRegularExpression('/^\s*- package-ecosystem: "?github-actions"?$/m', $config);
         $this->assertMatchesRegularExpression('/^\s*- package-ecosystem: "?composer"?$/m', $config);
         // PHPUnit 11 needs PHP 8.2, the lock resolves for 8.1
-        $this->assertMatchesRegularExpression('/^\s*- dependency-name: "?phpunit\/phpunit"?$/m', $config);
+        $this->assertMatchesRegularExpression(
+            '/^\s*- dependency-name: "?phpunit\/phpunit"?\n\s+update-types: \["version-update:semver-major"\]$/m',
+            $config
+        );
     }
 
     #[Test]
@@ -89,11 +96,11 @@ class CiSetupTest extends TestCase
     #[Test]
     public function everyContainerImageIsPinnedToADigest(): void
     {
-        preg_match_all('/\bphp:\d[\w.-]*(@sha256:[0-9a-f]{64})?/', $this->read('.github/workflows/ci.yml'), $matches);
+        preg_match_all('/^.*\bdocker run\b.*$/m', $this->read('.github/workflows/ci.yml'), $matches);
         $this->assertNotEmpty($matches[0]);
 
-        foreach ($matches[1] as $i => $digest) {
-            $this->assertNotSame('', $digest, $matches[0][$i]);
+        foreach ($matches[0] as $line) {
+            $this->assertMatchesRegularExpression('/@sha256:[0-9a-f]{64}\b/', $line);
         }
     }
 

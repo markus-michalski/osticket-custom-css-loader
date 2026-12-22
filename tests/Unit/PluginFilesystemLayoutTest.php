@@ -87,7 +87,7 @@ class PluginFilesystemLayoutTest extends TestCase
     {
         $result = $this->runPlugin(true, <<<'PHP'
             echo json_encode(['directory' => $plugin->getCssDirectoryPath()]);
-            PHP, 'false');
+            PHP, 'true');
 
         self::assertSame($this->baseDir . '/private/assets/custom/css', $result['directory']);
     }
