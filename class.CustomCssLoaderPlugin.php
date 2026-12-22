@@ -61,42 +61,45 @@ use CustomCssLoader\Context\ProductionContextDetector;
 use CustomCssLoader\CssLoaderOrchestrator;
 use CustomCssLoader\Discovery\CssFileDiscoveryInterface;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;
+use CustomCssLoader\Injection\HtmlPageBuffer;
 use CustomCssLoader\Injection\OutputBufferInjectionStrategy;
 use CustomCssLoader\Rendering\HtmlCssRenderer;
 
 /**
+ * Log a failure of the output buffer callback.
+ */
+function custom_css_loader_log_callback_error(\Throwable $e): void
+{
+    error_log(sprintf(
+        '[Custom CSS Loader] Output buffer callback failed: %s in %s:%d',
+        $e->getMessage(),
+        $e->getFile(),
+        $e->getLine()
+    ));
+}
+
+/**
  * Output buffer callback for CSS injection.
  *
- * This function is called when the output buffer is flushed, usually at the end
- * of the request. It injects what bootstrap() prepared; without that the buffer
- * passes through unchanged.
+ * PHP calls this for every chunk and at the end of the request. It injects what
+ * bootstrap() prepared into HTML pages; without that, and for every response
+ * that is not an HTML page, the output passes through unchanged.
  *
  * Security: Wrapped in try-catch to prevent output buffer crashes.
  *
- * @param string $buffer The output buffer contents
- * @return string Modified buffer with CSS injected
+ * @param string $buffer The piece of output
+ * @param int $phase The PHP_OUTPUT_HANDLER_* flags
+ * @return string What to send now
  */
-function custom_css_loader_ob_callback(string $buffer): string
+function custom_css_loader_ob_callback(string $buffer, int $phase = PHP_OUTPUT_HANDLER_FINAL): string
 {
     try {
-        return CustomCssLoaderPlugin::injectPreparedCss($buffer);
+        return CustomCssLoaderPlugin::injectPreparedCss($buffer, null, $phase);
     } catch (\Throwable $e) {
-        error_log(sprintf(
-            '[Custom CSS Loader] Output buffer callback failed: %s in %s:%d',
-            $e->getMessage(),
-            $e->getFile(),
-            $e->getLine()
-        ));
+        custom_css_loader_log_callback_error($e);
     }
 
     return $buffer;
-}
-
-// Start output buffering with callback at file include time (earliest possible)
-// This MUST happen before ANY output is sent
-if (!defined('CUSTOM_CSS_LOADER_OB_STARTED') && !defined('CUSTOM_CSS_LOADER_UNAVAILABLE')) {
-    define('CUSTOM_CSS_LOADER_OB_STARTED', true);
-    ob_start('custom_css_loader_ob_callback');
 }
 
 class CustomCssLoaderPlugin extends Plugin
@@ -116,6 +119,12 @@ class CustomCssLoaderPlugin extends Plugin
      * the output buffer at the end of the request, while static properties stay.
      */
     private static ?CssLoaderOrchestrator $preparedOrchestrator = null;
+
+    /** Holds the page back until it is complete */
+    private static ?HtmlPageBuffer $pageBuffer = null;
+
+    /** Output buffer level of the buffer bootstrap() started, null before that */
+    private static ?int $bufferLevel = null;
 
     /**
      * Whether the Composer autoloader loaded and provides the src/ classes.
@@ -137,7 +146,8 @@ class CustomCssLoaderPlugin extends Plugin
      * Bootstrap plugin - called when osTicket initializes.
      *
      * Note: During bootstrap(), the global $ost variable is not yet set.
-     * CSS injection happens via output buffer callback registered at file include time.
+     * CSS injection happens via an output buffer callback, started here and only if there
+     * are stylesheets for this request. osTicket calls this before it sends any output.
      * Runs on every request, so it only reads. Setup work belongs in enable(). There is no
      * pre_upgrade() hook on purpose: osTicket 1.17/1.18 call it on every page load, too.
      */
@@ -153,22 +163,57 @@ class CustomCssLoaderPlugin extends Plugin
         $orchestrator = $this->createOrchestrator();
         $orchestrator->prepare();
 
+        if (!$orchestrator->isPrepared()) {
+            return;
+        }
+
         self::$preparedOrchestrator = $orchestrator;
+
+        // One buffer, however many instances call this
+        if (self::$bufferLevel === null) {
+            // The chunk size lets output written in pieces pass through. Code that reads the
+            // page back with ob_get_contents() needs its own ob_start().
+            ob_start('custom_css_loader_ob_callback', 8192);
+            self::$bufferLevel = ob_get_level();
+        }
     }
 
     /**
      * Inject the CSS links that bootstrap() prepared (called by the output buffer callback).
      *
-     * @param string $buffer The output buffer contents
-     * @return string The buffer with the links before </head>, unchanged if nothing was prepared
+     * @param string $buffer The piece of output the callback received
+     * @param string[]|null $headers Response headers to judge by, null reads headers_list()
+     * @param int $phase The PHP_OUTPUT_HANDLER_* flags, by default the only and last piece
+     * @return string What to send now: the page with the links before </head> once it is complete,
+     *                output that is not an HTML page as it came in
      */
-    public static function injectPreparedCss(string $buffer): string
-    {
-        if (self::$preparedOrchestrator === null) {
+    public static function injectPreparedCss(
+        string $buffer,
+        ?array $headers = null,
+        int $phase = PHP_OUTPUT_HANDLER_FINAL
+    ): string {
+        $orchestrator = self::$preparedOrchestrator;
+        if ($orchestrator === null) {
             return $buffer;
         }
 
-        return self::$preparedOrchestrator->injectIntoBuffer($buffer);
+        self::$pageBuffer ??= new HtmlPageBuffer();
+
+        return self::$pageBuffer->handle(
+            $buffer,
+            $phase,
+            $headers ?? headers_list(),
+            static function (string $page) use ($orchestrator): string {
+                // Caught here: the page is already out of the buffer and must not get lost
+                try {
+                    return $orchestrator->injectIntoBuffer($page);
+                } catch (\Throwable $e) {
+                    custom_css_loader_log_callback_error($e);
+
+                    return $page;
+                }
+            }
+        );
     }
 
     /**
@@ -286,6 +331,12 @@ class CustomCssLoaderPlugin extends Plugin
     public static function clearStaticState(): void
     {
         self::$preparedOrchestrator = null;
+        self::$pageBuffer = null;
+
+        if (self::$bufferLevel !== null && ob_get_level() === self::$bufferLevel) {
+            ob_end_clean();
+        }
+        self::$bufferLevel = null;
     }
 
     /**

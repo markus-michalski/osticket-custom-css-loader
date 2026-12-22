@@ -145,24 +145,47 @@ class PluginFilesystemLayoutTest extends TestCase
         self::assertDirectoryDoesNotExist($this->baseDir . '/private/assets');
     }
 
+    #[Test]
+    public function theContextIsReadBelowRootPath(): void
+    {
+        mkdir($this->rootDir . 'assets/custom/css', 0755, true);
+        file_put_contents($this->rootDir . 'assets/custom/css/my-client.css', 'body {}');
+        file_put_contents($this->rootDir . 'assets/custom/css/my-staff.css', 'body {}');
+
+        $result = $this->runPlugin(true, <<<'PHP'
+            $_SERVER['SCRIPT_NAME'] = '/scp/desk/open.php';
+            $plugin->bootstrap();
+            echo json_encode(['page' => custom_css_loader_ob_callback('<html><head></head></html>')]);
+            PHP, null, '/scp/desk/');
+
+        self::assertIsString($result['page']);
+        self::assertStringContainsString('my-client.css', $result['page']);
+        self::assertStringNotContainsString('my-staff.css', $result['page']);
+    }
+
     /**
      * Run the body in a fresh process with $plugin created, and decode its JSON output.
      *
      * @return array<string, mixed>
      */
-    private function runPlugin(bool $defineRootDir, string $body, ?string $rootDirLiteral = null): array
-    {
+    private function runPlugin(
+        bool $defineRootDir,
+        string $body,
+        ?string $rootDirLiteral = null,
+        string $rootPath = '/support/'
+    ): array {
         $root = dirname(__DIR__, 2);
         $script = $this->baseDir . '/run.php';
         $errorFile = $this->baseDir . '/stderr.txt';
 
         file_put_contents($script, sprintf(
             "<?php\nini_set('log_errors', '1');\nini_set('error_log', %s);\n"
-            . "define('INCLUDE_DIR', %s);\ndefine('ROOT_PATH', '/support/');\n%s"
+            . "define('INCLUDE_DIR', %s);\ndefine('ROOT_PATH', %s);\n%s"
             . "require %s;\nrequire %s;\n\$plugin = new CustomCssLoaderPlugin();\nob_start();\n%s\n"
             . "\$out = ob_get_clean();\nfwrite(STDERR, \$out);\n",
             var_export($this->baseDir . '/error.log', true),
             var_export($this->includeDir, true),
+            var_export($rootPath, true),
             $defineRootDir
                 ? sprintf("define('ROOT_DIR', %s);\n", $rootDirLiteral ?? var_export($this->rootDir, true))
                 : '',

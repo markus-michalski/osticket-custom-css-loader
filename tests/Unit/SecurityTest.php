@@ -159,6 +159,34 @@ class SecurityTest extends TestCase
         $this->assertEquals('valid-staff.css', $files['staff'][0]->filename);
     }
 
+    #[Test]
+    public function logEntriesAboutRejectedFilenamesStayOnOneLine(): void
+    {
+        $this->createTestFile("two\nlines\r\x1b-staff.css");
+        $outside = $this->testDir . '-outside.css';
+        file_put_contents($outside, 'body {}');
+        symlink($outside, $this->testDir . "/up\n\x7f-staff.css");
+        $errorLog = $this->testDir . '/error.log';
+        $previousErrorLog = (string) ini_get('error_log');
+        ini_set('error_log', $errorLog);
+        try {
+            (new FilesystemCssDiscovery($this->testDir))->discoverFiles();
+            (new HtmlCssRenderer('/assets/custom/css'))
+                ->render(new CssFileInfo('/path/to/x.css', "two\nlines.css", 1));
+        } finally {
+            ini_set('error_log', $previousErrorLog);
+        }
+
+        $lines = file($errorLog, FILE_IGNORE_NEW_LINES) ?: [];
+        unlink($outside);
+        $this->assertCount(3, $lines);
+        $log = implode("\n", $lines);
+        $this->assertStringContainsString('two\nlines\r\033-staff.css', $log);
+        $this->assertStringContainsString('Path traversal attempt blocked', $log);
+        $this->assertStringContainsString('up\n\177-staff.css', $log);
+        $this->assertStringContainsString('two\nlines.css', $log);
+    }
+
     // ========== Renderer Validation Tests ==========
 
     #[Test]

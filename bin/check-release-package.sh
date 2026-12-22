@@ -65,21 +65,28 @@ set_error_handler(static function (int $no, string $message, string $file, int $
     fwrite(STDERR, "PHP error: $message in $file:$line\n");
     exit(1);
 });
+$pageRoot = $argv[3] . '/';
+mkdir($pageRoot . 'assets/custom/css', 0755, true);
+file_put_contents($pageRoot . 'assets/custom/css/x-client.css', 'body {}');
+define('ROOT_DIR', $pageRoot);
+$_SERVER['SCRIPT_NAME'] = '/index.php';
 require $argv[1];
 require $argv[2];
 if (!CustomCssLoaderPlugin::isAutoloaderAvailable()) {
     fwrite(STDERR, "src/ classes cannot be autoloaded from the ZIP\n");
     exit(1);
 }
-if (!defined('CUSTOM_CSS_LOADER_OB_STARTED')) {
-    fwrite(STDERR, "output buffer was not started\n");
+(new CustomCssLoaderPlugin())->bootstrap();
+// Runs every class that adding a stylesheet needs, all from the ZIP
+if (!str_contains(custom_css_loader_ob_callback('<html><head></head></html>'), 'x-client.css')) {
+    fwrite(STDERR, "no stylesheet was added to a page\n");
     exit(1);
 }
-(new CustomCssLoaderPlugin())->bootstrap();
+ob_end_clean();
 echo "ok\n";
 PHP
 smoke="$(php -d log_errors=0 -d display_errors=stderr "$work/smoke.php" \
-    "$root/tests/Mocks/OsTicketMocks.php" "$work/unpacked/plugin/class.CustomCssLoaderPlugin.php")" \
+    "$root/tests/Mocks/OsTicketMocks.php" "$work/unpacked/plugin/class.CustomCssLoaderPlugin.php" "$work/helpdesk")" \
     || fail "plugin from the ZIP does not load"
 [ "$smoke" = "ok" ] || fail "unexpected output while loading the plugin: $smoke"
 

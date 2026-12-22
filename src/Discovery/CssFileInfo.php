@@ -59,4 +59,13 @@ class CssFileInfo
     {
         return preg_match(self::FILENAME_PATTERN, $filename) === 1;
     }
+
+    /**
+     * A file name or path for a log message: control characters escaped, so that
+     * one entry stays one line.
+     */
+    public static function forLog(string $name): string
+    {
+        return addcslashes($name, "\0..\37\177");
+    }
 }

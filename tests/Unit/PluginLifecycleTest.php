@@ -152,7 +152,11 @@ class PluginLifecycleTest extends TestCase
 
         $page = '<html><head></head><body></body></html>';
 
-        $this->assertSame($page, custom_css_loader_ob_callback($page));
+        // In two pieces: the first one is no longer in PHP's buffer when the injection fails
+        $sent = custom_css_loader_ob_callback('<html><head></head>', PHP_OUTPUT_HANDLER_START)
+            . custom_css_loader_ob_callback('<body></body></html>', PHP_OUTPUT_HANDLER_FINAL);
+
+        $this->assertSame($page, $sent);
         $this->assertStringContainsString(
             'Output buffer callback failed: injection broke',
             (string) @file_get_contents($this->errorLog)
