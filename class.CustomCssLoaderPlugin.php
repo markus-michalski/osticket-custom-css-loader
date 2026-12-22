@@ -15,17 +15,24 @@ declare(strict_types=1);
 // PSR-4 autoloader for the src/ classes (via Composer). Without a usable one the
 // plugin stays inactive instead of ending every osTicket request in a fatal error.
 $customCssLoaderAutoload = __DIR__ . '/vendor/autoload.php';
-$customCssLoaderProblem = 'is missing';
+$customCssLoaderProblem = null;
+$customCssLoaderHint = 'Install a release ZIP or run "composer install --no-dev" in the plugin directory.';
 
-if (is_file($customCssLoaderAutoload)) {
+if (PHP_VERSION_ID < 80100) {
+    // Checked first: Composer's platform check would already send an HTTP 500 status
+    $customCssLoaderProblem = 'PHP ' . PHP_VERSION . ' is too old, the plugin needs PHP 8.1 or newer';
+    $customCssLoaderHint = 'Update PHP to use the plugin.';
+} elseif (!is_file($customCssLoaderAutoload)) {
+    $customCssLoaderProblem = $customCssLoaderAutoload . ' is missing';
+} else {
     try {
         // @: a file missing behind the autoloader raises a warning before the Error
         @require_once $customCssLoaderAutoload;
-        $customCssLoaderProblem = @class_exists(\CustomCssLoader\CssLoaderOrchestrator::class)
-            ? null
-            : 'does not load the plugin classes';
-    } catch (\Error $e) {
-        $customCssLoaderProblem = 'cannot be loaded (' . $e->getMessage() . ')';
+        if (!@class_exists(\CustomCssLoader\CssLoaderOrchestrator::class)) {
+            $customCssLoaderProblem = $customCssLoaderAutoload . ' does not load the plugin classes';
+        }
+    } catch (\Throwable $e) {
+        $customCssLoaderProblem = $customCssLoaderAutoload . ' cannot be loaded (' . $e->getMessage() . ')';
     }
 }
 
@@ -33,10 +40,9 @@ if ($customCssLoaderProblem !== null) {
     // Composer may have registered its class loader before failing, so remember the failure
     defined('CUSTOM_CSS_LOADER_UNAVAILABLE') || define('CUSTOM_CSS_LOADER_UNAVAILABLE', true);
     error_log(sprintf(
-        '[Custom CSS Loader] %s %s, the plugin stays inactive. '
-        . 'Install a release ZIP or run "composer install --no-dev" in the plugin directory.',
-        $customCssLoaderAutoload,
-        $customCssLoaderProblem
+        '[Custom CSS Loader] %s, the plugin stays inactive. %s',
+        $customCssLoaderProblem,
+        $customCssLoaderHint
     ));
 }
 

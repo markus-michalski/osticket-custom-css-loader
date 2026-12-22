@@ -28,6 +28,11 @@ jobs:
       - name: Run tests
         run: composer test
 
+      # PHPUnit needs PHP 8.1, so the unsupported-version path has its own smoke test
+      - name: Plugin stays inactive on PHP 8.0
+        if: matrix.php-version == '8.1'
+        run: docker run --rm -v "$PWD":/app:ro -w /app php:8.0-cli php tests/unsupported-php-smoke.php
+
       # Part of this job because "test (8.1)" is a required check
       - name: Build release ZIP and check its content
         if: matrix.php-version == '8.1'

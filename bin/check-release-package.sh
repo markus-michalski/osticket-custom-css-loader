@@ -67,12 +67,12 @@ set_error_handler(static function (int $no, string $message, string $file, int $
 });
 require $argv[1];
 require $argv[2];
-if (!defined('CUSTOM_CSS_LOADER_OB_STARTED')) {
-    fwrite(STDERR, "output buffer was not started\n");
-    exit(1);
-}
 if (!CustomCssLoaderPlugin::isAutoloaderAvailable()) {
     fwrite(STDERR, "src/ classes cannot be autoloaded from the ZIP\n");
+    exit(1);
+}
+if (!defined('CUSTOM_CSS_LOADER_OB_STARTED')) {
+    fwrite(STDERR, "output buffer was not started\n");
     exit(1);
 }
 (new CustomCssLoaderPlugin())->bootstrap();

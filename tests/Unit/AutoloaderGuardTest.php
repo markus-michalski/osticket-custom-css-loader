@@ -57,6 +57,7 @@ class AutoloaderGuardTest extends TestCase
             'no vendor directory' => [null],
             'autoloader without the src/ classes' => ['<?php // no class map'],
             'autoloader requires a missing file' => ["<?php require __DIR__ . '/composer/missing.php';"],
+            'autoloader throws an exception' => ["<?php throw new \\RuntimeException('platform');"],
             // Composer registers its class loader before it loads the "files" entries
             'loader registered, then a package file is missing'
                 => ["<?php require {$real}; require __DIR__ . '/missing-package/file.php';"],
