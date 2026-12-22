@@ -12,8 +12,17 @@ declare(strict_types=1);
  * @license GPL-2.0-or-later
  */
 
-// PSR-4 autoloader for new architecture (via Composer)
-require_once __DIR__ . '/vendor/autoload.php';
+// PSR-4 autoloader for the src/ classes (via Composer). Without it the plugin
+// stays inactive instead of ending every osTicket request in a fatal error.
+if (is_file(__DIR__ . '/vendor/autoload.php')) {
+    require_once __DIR__ . '/vendor/autoload.php';
+} else {
+    error_log(sprintf(
+        '[Custom CSS Loader] %s is missing, the plugin stays inactive. '
+        . 'Install a release ZIP or run "composer install --no-dev" in the plugin directory.',
+        __DIR__ . '/vendor/autoload.php'
+    ));
+}
 
 // Only include osTicket classes if they exist (not in test environment)
 if (defined('INCLUDE_DIR') && file_exists(INCLUDE_DIR . 'class.plugin.php')) {
@@ -81,7 +90,7 @@ function custom_css_loader_ob_callback(string $buffer): string
 
 // Start output buffering with callback at file include time (earliest possible)
 // This MUST happen before ANY output is sent
-if (!defined('CUSTOM_CSS_LOADER_OB_STARTED')) {
+if (!defined('CUSTOM_CSS_LOADER_OB_STARTED') && class_exists(CssLoaderOrchestrator::class)) {
     define('CUSTOM_CSS_LOADER_OB_STARTED', true);
     ob_start('custom_css_loader_ob_callback');
 }
@@ -119,6 +128,14 @@ class CustomCssLoaderPlugin extends Plugin
      * @var array<string>
      */
     private static array $css_link_tags = [];
+
+    /**
+     * Whether the src/ classes can be loaded (Composer autoloader present and complete).
+     */
+    public static function isAutoloaderAvailable(): bool
+    {
+        return class_exists(CssLoaderOrchestrator::class);
+    }
 
     /**
      * Only one instance of this plugin makes sense.
@@ -173,6 +190,11 @@ class CustomCssLoaderPlugin extends Plugin
      */
     public function bootstrap(): void
     {
+        // Missing autoloader was already logged when this file was included
+        if (!self::isAutoloaderAvailable()) {
+            return;
+        }
+
         // Version tracking and auto-update
         $this->checkVersion();
 
