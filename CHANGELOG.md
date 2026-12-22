@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Nothing yet
+
+### Changed
+- Nothing yet
+
+### Deprecated
+- Nothing yet
+
+### Removed
+- Nothing yet
+
+### Fixed
+- Nothing yet
+
+### Security
+- Nothing yet
+
+## [2.1.0] - 2026-12-22
+
+### Added
 - Release ZIPs are checked automatically: production autoloader included, no tests or development files
 - CI measures test coverage (PHP 8.3 run, PCOV) and shows it in the job summary
 
@@ -83,3 +103,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Add CHANGELOG.md with Unreleased section
 
+[Unreleased]: https://github.com/markus-michalski/osticket-custom-css-loader/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/markus-michalski/osticket-custom-css-loader/releases/tag/v2.1.0
