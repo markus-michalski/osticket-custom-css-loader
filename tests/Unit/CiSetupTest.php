@@ -26,7 +26,7 @@ class CiSetupTest extends TestCase
 
         // Top level, so every job inherits it
         $this->assertMatchesRegularExpression('/^permissions:\n  contents: read\n(?!  )/m', $workflow);
-        $this->assertStringNotContainsString('write', $workflow);
+        $this->assertDoesNotMatchRegularExpression('/^\s*[\w-]+:\s*write\b|write-all/m', $workflow);
     }
 
     #[Test]
@@ -61,8 +61,10 @@ class CiSetupTest extends TestCase
     {
         $config = $this->read('.github/dependabot.yml');
 
-        $this->assertMatchesRegularExpression('/package-ecosystem:\s*"?github-actions"?/', $config);
-        $this->assertMatchesRegularExpression('/package-ecosystem:\s*"?composer"?/', $config);
+        $this->assertMatchesRegularExpression('/^\s*- package-ecosystem: "?github-actions"?$/m', $config);
+        $this->assertMatchesRegularExpression('/^\s*- package-ecosystem: "?composer"?$/m', $config);
+        // PHPUnit 11 needs PHP 8.2, the lock resolves for 8.1
+        $this->assertMatchesRegularExpression('/^\s*- dependency-name: "?phpunit\/phpunit"?$/m', $config);
     }
 
     #[Test]
@@ -78,7 +80,21 @@ class CiSetupTest extends TestCase
         $this->assertSame('8.1', $composer['config']['platform']['php'] ?? null);
 
         // CI fails when composer.json and composer.lock drift apart
-        $this->assertMatchesRegularExpression('/composer validate --strict/', $this->read('.github/workflows/ci.yml'));
+        $this->assertMatchesRegularExpression(
+            '/^\s+run: composer validate --strict$/m',
+            $this->read('.github/workflows/ci.yml')
+        );
+    }
+
+    #[Test]
+    public function everyContainerImageIsPinnedToADigest(): void
+    {
+        preg_match_all('/\bphp:\d[\w.-]*(@sha256:[0-9a-f]{64})?/', $this->read('.github/workflows/ci.yml'), $matches);
+        $this->assertNotEmpty($matches[0]);
+
+        foreach ($matches[1] as $i => $digest) {
+            $this->assertNotSame('', $digest, $matches[0][$i]);
+        }
     }
 
     private function read(string $path): string

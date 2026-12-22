@@ -29,7 +29,9 @@ jobs:
           coverage: ${{ matrix.php-version == '8.3' && 'pcov' || 'none' }}
 
       # composer.lock is resolved for PHP 8.1 (config.platform), so every run installs the same versions
+      # The result does not depend on the PHP version, so one run is enough
       - name: Check composer.json and composer.lock
+        if: matrix.php-version == '8.1'
         run: composer validate --strict
 
       - name: Install dependencies
@@ -58,7 +60,8 @@ jobs:
       # PHPUnit needs PHP 8.1, so the unsupported-version path has its own smoke test
       - name: Plugin stays inactive on PHP 8.0
         if: matrix.php-version == '8.1'
-        run: docker run --rm -v "$PWD":/app:ro -w /app php:8.0-cli php tests/unsupported-php-smoke.php
+        # Pinned by digest: PHP 8.0 is end of life, the image does not need updates
+        run: docker run --rm -v "$PWD":/app:ro -w /app php:8.0-cli@sha256:0569e384b9064c04dec55dc6e41be41b494a878dfbb6577a7d76bd50cfd5bc00 php tests/unsupported-php-smoke.php
 
       # Part of this job because "test (8.1)" is a required check
       - name: Build release ZIP and check its content

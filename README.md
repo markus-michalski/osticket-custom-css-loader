@@ -13,7 +13,7 @@ Files with `staff` in the name load in the Staff Panel, files with `client` in t
 ## Installation
 
 1. Download the latest release ZIP from the [releases page](https://github.com/markus-michalski/osticket-custom-css-loader/releases)
-2. Extract it to `include/plugins/custom-css-loader/`
+2. Extract it into `include/plugins/` (this creates the folder `custom-css-loader/`)
 3. In osTicket, go to **Admin Panel > Manage > Plugins** and click **Add New Plugin**
 4. Select **Custom CSS Loader**, click **Install** and enable the plugin
 5. Put your CSS files into `<osTicket root>/assets/custom/css/`

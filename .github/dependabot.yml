@@ -5,7 +5,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    ignore:
+      # PHPUnit 11 and newer need PHP 8.2, composer.lock resolves for PHP 8.1
+      - dependency-name: phpunit/phpunit
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: chore
+      include: scope
 
   # Actions are pinned to commit SHAs; Dependabot updates the SHA and the
   # version comment together
@@ -13,4 +19,5 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci

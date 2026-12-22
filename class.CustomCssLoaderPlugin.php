@@ -238,9 +238,19 @@ class CustomCssLoaderPlugin extends Plugin
         }
 
         return self::resolveCssDirectoryPath(
-            defined('ROOT_DIR') && is_string(ROOT_DIR) ? ROOT_DIR : null,
-            defined('INCLUDE_DIR') ? (string) INCLUDE_DIR : null
+            self::pathConstant('ROOT_DIR'),
+            self::pathConstant('INCLUDE_DIR')
         );
+    }
+
+    /**
+     * Value of an osTicket path constant, null if it is not defined or no string.
+     */
+    private static function pathConstant(string $name): ?string
+    {
+        $value = defined($name) ? constant($name) : null;
+
+        return is_string($value) ? $value : null;
     }
 
     /**

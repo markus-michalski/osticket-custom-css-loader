@@ -14,8 +14,8 @@
    ========================================================================== */
 
 :root {
-    --wide-layout-accent: #1E3A5F;        /* Header background, header links */
-    --wide-layout-on-accent: #FFFFFF;     /* Logo text on the header */
+    --wide-layout-accent: #1E3A5F;        /* Header background */
+    --wide-layout-on-accent: #FFFFFF;     /* Text and links on the header */
     --wide-layout-scroll-track: #EAE6DF;  /* Navigation scrollbar track */
     --wide-layout-scroll-thumb: #CFCBCC;  /* Navigation scrollbar thumb */
 }
@@ -56,7 +56,7 @@
 #header a,
 #header .pull-right a,
 #header #info a {
-    color: var(--wide-layout-accent) !important;
+    color: var(--wide-layout-on-accent) !important;
 }
 
 #header a:hover {
@@ -66,7 +66,7 @@
 /* Info area text */
 #header #info,
 #header .pull-right {
-    color: var(--wide-layout-accent) !important;
+    color: var(--wide-layout-on-accent) !important;
 }
 
 /* ==========================================================================

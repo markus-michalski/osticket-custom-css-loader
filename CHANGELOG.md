@@ -17,10 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Only one plugin instance can be added (osTicket's single-instance setting instead of a custom flag)
 - Removed unused internal code from the plugin class (old injection path, `injectCssFiles()`, deprecated test hooks); the filename rules and defaults now live in one place each. Pages look the same as before
 - The test helper `TestContextDetector` is no longer part of the plugin's `src/` folder and release ZIP. Unpacking a new version over the old folder leaves the unused file `src/Context/TestContextDetector.php`; you can delete it
-- CI runs with a read-only token and actions pinned to commit SHAs; Dependabot keeps actions and development dependencies current. `composer.lock` is now committed (resolved for PHP 8.1), so every CI run installs the same development tools. The release ZIP is unchanged
+- CI runs with a read-only token and actions pinned to commit SHAs; Dependabot keeps actions and development dependencies current. `composer.lock` is now committed (resolved for PHP 8.1), so every CI run installs the same development tools. The lock file does not change the release ZIP
 - The README is short now (requirements, installation, license); usage, settings and troubleshooting are in the [wiki](https://faq.markus-michalski.net/en/osticket/custom-css-loader)
 - `LICENSE` holds the full GPL v2 text; the license is GPL-2.0-or-later everywhere
 - The demo file `wide-layout-staff.css` no longer names a customer design; its color variables are called `--wide-layout-*`. Copies you made earlier keep working unchanged
+- The demo file `wide-layout-staff.css` no longer paints header links and the header info text in the header's background color, which made them invisible. Copies you made earlier still do: set their `color` to your light color there
 - Static analysis uses PHPStan 2 with one configuration (`phpstan.neon`, level max, including the tests) for `composer analyse` and CI
 
 ### Fixed
@@ -38,12 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.0.0] - 2025-12-16
 
 ### Changed
-- **New architecture:** the plugin class now only connects osTicket to separate services in `src/` (context detection, file discovery, link rendering, injection), loaded through the Composer autoloader. The release ZIP has to contain `vendor/autoload.php` (fixed in 2.0.1)
+- **New architecture:** services for context detection, file discovery, link rendering and injection moved into `src/` and are loaded through the Composer autoloader. The 2.0.0 release ZIP lacks `vendor/autoload.php` and does not work; use 2.0.1 or newer
 - **Requires PHP 8.1 or newer** (1.0.0 ran on PHP 7.4) and declares osTicket 1.17 or newer in `plugin.php`
 - Only CSS files with a plain name are loaded: letters, digits, hyphens and underscores, starting with a letter or digit, ending in `.css`. Other files (for example with spaces or several dots) are skipped and logged
 
 ### Security
-- Files outside `assets/custom/css/`, also through symlinks, are no longer loaded
+- CSS files that are symlinks to a place outside `assets/custom/css/` are no longer loaded
 - File names are checked again before the link tag is written; all URLs are escaped
 - The CSS links are inserted only once, before the first `</head>` of the page, instead of before every `</head>` in it
 - An error while inserting the links leaves the page unchanged instead of breaking it
@@ -51,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0] - 2025-12-13
 
 ### Added
-- add MLM Gallery branding and fix nav overflow
+- wide-layout demo with an example color scheme; navigation overflow fixed
 
 ### Changed
 - changed color in wide-layout-staff.css
