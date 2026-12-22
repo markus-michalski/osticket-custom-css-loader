@@ -247,33 +247,6 @@ if (!class_exists('TextboxField', false)) {
 }
 
 /**
- * Mock osTicket main class with header injection support
- */
-class MockOsTicket
-{
-    /** @var array<string, string> */
-    private array $headers = [];
-
-    public function addExtraHeader(string $header, bool $pjax_script = false): void
-    {
-        $this->headers[md5($header)] = $header;
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function getExtraHeaders(): array
-    {
-        return $this->headers;
-    }
-
-    public function clearHeaders(): void
-    {
-        $this->headers = [];
-    }
-}
-
-/**
  * Mock Signal system (osTicket's event system)
  */
 class Signal

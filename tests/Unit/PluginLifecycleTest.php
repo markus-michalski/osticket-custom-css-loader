@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Tests\Unit;
 
-use CustomCssLoader\Tests\Mocks\MockOsTicket;
+use CustomCssLoader\Context\TestContextDetector;
+use CustomCssLoader\Discovery\FilesystemCssDiscovery;
 use CustomCssLoaderConfig;
 use CustomCssLoaderPlugin;
 use CustomCssLoader\Tests\Support\PluginProcess;
@@ -38,8 +39,8 @@ class PluginLifecycleTest extends TestCase
         ini_set('error_log', $this->errorLog);
 
         $this->plugin = new CustomCssLoaderPlugin();
-        $this->plugin->setTestCssDirectory($this->cssDir);
-        $this->plugin->setTestContext('staff');
+        $this->plugin->setDiscoveryService(new FilesystemCssDiscovery($this->cssDir));
+        $this->plugin->setContextDetector(new TestContextDetector('staff'));
 
         CustomCssLoaderPlugin::clearStaticState();
     }
@@ -62,9 +63,9 @@ class PluginLifecycleTest extends TestCase
 
         $this->plugin->bootstrap();
 
-        $links = CustomCssLoaderPlugin::getCssLinkTags();
-        $this->assertCount(1, $links);
-        $this->assertStringContainsString('my-staff.css', $links[0]);
+        $page = custom_css_loader_ob_callback('<html><head></head><body></body></html>');
+        $this->assertSame(1, substr_count($page, '<link rel="stylesheet"'));
+        $this->assertStringContainsString('my-staff.css', $page);
     }
 
     #[Test]
@@ -85,19 +86,6 @@ class PluginLifecycleTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->cssDir);
         $this->assertSame([], $errors);
         $this->assertFileDoesNotExist($this->errorLog);
-    }
-
-    #[Test]
-    public function injectCssFilesWithoutConfigObjectUsesTheDefaults(): void
-    {
-        mkdir($this->cssDir, 0755, true);
-        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
-        $this->plugin->setConfig(null);
-        $ost = new MockOsTicket();
-
-        $this->plugin->injectCssFiles($ost);
-
-        $this->assertCount(1, $ost->getExtraHeaders());
     }
 
     #[Test]

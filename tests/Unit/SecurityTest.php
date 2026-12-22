@@ -65,10 +65,8 @@ class SecurityTest extends TestCase
     #[DataProvider('validFilenamesProvider')]
     public function acceptsValidFilenames(string $filename): void
     {
-        $discovery = new FilesystemCssDiscovery($this->testDir);
-
         $this->assertTrue(
-            $discovery->isValidFilename($filename),
+            CssFileInfo::isValidFilename($filename),
             "Filename '$filename' should be valid"
         );
     }
@@ -93,10 +91,8 @@ class SecurityTest extends TestCase
     #[DataProvider('invalidFilenamesProvider')]
     public function rejectsInvalidFilenames(string $filename): void
     {
-        $discovery = new FilesystemCssDiscovery($this->testDir);
-
         $this->assertFalse(
-            $discovery->isValidFilename($filename),
+            CssFileInfo::isValidFilename($filename),
             "Filename '$filename' should be rejected"
         );
     }
@@ -123,6 +119,15 @@ class SecurityTest extends TestCase
             'unicode' => ['stäff.css'],
             'backslash' => ['staff\\.css'],
         ];
+    }
+
+    #[Test]
+    #[DataProvider('invalidFilenamesProvider')]
+    public function rendererRejectsEveryInvalidFilename(string $filename): void
+    {
+        $renderer = new HtmlCssRenderer('/assets/custom/css');
+
+        $this->assertSame('', $renderer->render(new CssFileInfo('/path/to/x.css', $filename, 1)));
     }
 
     #[Test]

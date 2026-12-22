@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Discovery;
 
+use CustomCssLoader\Context\ContextDetectorInterface;
+
 /**
  * Filesystem-based CSS file discovery.
  *
@@ -23,10 +25,13 @@ namespace CustomCssLoader\Discovery;
 class FilesystemCssDiscovery implements CssFileDiscoveryInterface
 {
     /**
-     * Allowed filename pattern - alphanumeric, hyphens, underscores only.
-     * Prevents injection attacks via malicious filenames.
+     * Context => filename pattern (case-insensitive). The first match wins, so a
+     * file named for both contexts loads in the staff panel only.
      */
-    private const FILENAME_PATTERN = '/^[a-zA-Z0-9][a-zA-Z0-9_-]*\.css$/';
+    private const DEFAULT_PATTERNS = [
+        ContextDetectorInterface::CONTEXT_STAFF => '/staff/i',
+        ContextDetectorInterface::CONTEXT_CLIENT => '/client/i',
+    ];
 
     /**
      * @var array<string, string> Pattern name => regex pattern
@@ -46,10 +51,7 @@ class FilesystemCssDiscovery implements CssFileDiscoveryInterface
         private readonly string $baseDirectory,
         ?array $patterns = null
     ) {
-        $this->patterns = $patterns ?? [
-            'staff' => '/staff/i',
-            'client' => '/client/i',
-        ];
+        $this->patterns = $patterns ?? self::DEFAULT_PATTERNS;
     }
 
     /**
@@ -66,8 +68,8 @@ class FilesystemCssDiscovery implements CssFileDiscoveryInterface
 
         // Extract only staff and client for interface compliance
         return [
-            'staff' => $rawResult['staff'] ?? [],
-            'client' => $rawResult['client'] ?? [],
+            'staff' => $rawResult[ContextDetectorInterface::CONTEXT_STAFF] ?? [],
+            'client' => $rawResult[ContextDetectorInterface::CONTEXT_CLIENT] ?? [],
         ];
     }
 
@@ -128,7 +130,7 @@ class FilesystemCssDiscovery implements CssFileDiscoveryInterface
             $filename = basename($realPath);
 
             // SECURITY: Validate filename against allowlist pattern
-            if (!$this->isValidFilename($filename)) {
+            if (!CssFileInfo::isValidFilename($filename)) {
                 error_log(sprintf(
                     '[Custom CSS Loader] Security: Invalid filename blocked: %s',
                     $filename
@@ -154,20 +156,6 @@ class FilesystemCssDiscovery implements CssFileDiscoveryInterface
     }
 
     /**
-     * Validate filename against security allowlist.
-     *
-     * Only allows alphanumeric characters, hyphens, and underscores.
-     * Must start with alphanumeric and end with .css extension.
-     *
-     * @param string $filename Filename to validate
-     * @return bool True if valid, false otherwise
-     */
-    public function isValidFilename(string $filename): bool
-    {
-        return preg_match(self::FILENAME_PATTERN, $filename) === 1;
-    }
-
-    /**
      * Get the base directory being scanned.
      *
      * @return string
@@ -175,15 +163,5 @@ class FilesystemCssDiscovery implements CssFileDiscoveryInterface
     public function getBaseDirectory(): string
     {
         return $this->baseDirectory;
-    }
-
-    /**
-     * Get configured patterns.
-     *
-     * @return array<string, string>
-     */
-    public function getPatterns(): array
-    {
-        return $this->patterns;
     }
 }

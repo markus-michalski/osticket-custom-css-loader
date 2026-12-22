@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plugin settings no longer show an "Installed Version" field; osTicket keeps the plugin version itself
 - Page requests no longer write settings or create directories; the CSS folder is created when the plugin is installed. If you delete it, create it again by hand
 - Only one plugin instance can be added (osTicket's single-instance setting instead of a custom flag)
+- Removed unused internal code from the plugin class (old injection path, `injectCssFiles()`, deprecated test hooks); the filename rules and defaults now live in one place each. Pages look the same as before
 
 ### Fixed
 - A missing or broken `vendor/` directory (for example after `git clone` without `composer install`), or running on PHP 8.0, no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request

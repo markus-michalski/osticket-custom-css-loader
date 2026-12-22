@@ -10,19 +10,19 @@ use CustomCssLoader\Discovery\CssFileInfo;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;
 use CustomCssLoader\Injection\OutputBufferInjectionStrategy;
 use CustomCssLoader\Rendering\HtmlCssRenderer;
-use CustomCssLoader\Tests\Mocks\MockOsTicket;
 use CustomCssLoaderPlugin;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Tests for CSS header injection functionality
+ * Tests for rendering the link tags and injecting them into the page
  */
 class CssInjectionTest extends TestCase
 {
+    private const PAGE = '<!DOCTYPE html><html><head><title>Test</title></head><body></body></html>';
+
     private string $testDir;
     private CustomCssLoaderPlugin $plugin;
-    private MockOsTicket $mockOst;
 
     protected function setUp(): void
     {
@@ -33,11 +33,8 @@ class CssInjectionTest extends TestCase
         mkdir($this->testDir, 0755, true);
 
         $this->plugin = new CustomCssLoaderPlugin();
-        $this->plugin->setTestCssDirectory($this->testDir);
+        $this->plugin->setDiscoveryService(new FilesystemCssDiscovery($this->testDir));
 
-        $this->mockOst = new MockOsTicket();
-
-        // Clear static state
         CustomCssLoaderPlugin::clearStaticState();
     }
 
@@ -46,7 +43,6 @@ class CssInjectionTest extends TestCase
         // Clean up test directory
         $this->removeDirectory($this->testDir);
 
-        // Clear static state
         CustomCssLoaderPlugin::clearStaticState();
 
         parent::tearDown();
@@ -71,52 +67,25 @@ class CssInjectionTest extends TestCase
         file_put_contents($this->testDir . '/' . $filename, $content);
     }
 
-    #[Test]
-    public function buildsCssLinkTag(): void
+    /**
+     * Bootstrap the plugin in the given context and pass a page through the buffer callback.
+     */
+    private function renderPage(?string $context): string
     {
-        $this->createTestFile('test-staff.css');
-        $files = $this->plugin->discoverCssFiles();
+        $this->plugin->setContextDetector(new TestContextDetector($context));
+        $this->plugin->bootstrap();
 
-        $link = $this->plugin->buildLinkTag($files['staff'][0]);
-
-        $this->assertStringContainsString('<link rel="stylesheet"', $link);
-        $this->assertStringContainsString('href="', $link);
-        $this->assertStringContainsString('test-staff.css', $link);
+        return custom_css_loader_ob_callback(self::PAGE);
     }
 
-    #[Test]
-    public function addsFilemtimeToUrl(): void
+    private function newOrchestrator(): CssLoaderOrchestrator
     {
-        $this->createTestFile('test-staff.css');
-        $files = $this->plugin->discoverCssFiles();
-
-        $link = $this->plugin->buildLinkTag($files['staff'][0]);
-
-        // Should contain ?v= parameter with mtime
-        $this->assertMatchesRegularExpression('/\?v=\d+/', $link);
-    }
-
-    #[Test]
-    public function cacheParamChangesOnFileUpdate(): void
-    {
-        $filename = 'test-staff.css';
-        $this->createTestFile($filename);
-
-        $files1 = $this->plugin->discoverCssFiles();
-        $mtime1 = $files1['staff'][0]['mtime'];
-
-        // Wait and update file
-        sleep(1);
-        file_put_contents($this->testDir . '/' . $filename, '/* updated */');
-        clearstatcache();
-
-        // Need to reset discovery service to pick up new mtime
-        $this->plugin->setTestCssDirectory($this->testDir);
-
-        $files2 = $this->plugin->discoverCssFiles();
-        $mtime2 = $files2['staff'][0]['mtime'];
-
-        $this->assertGreaterThan($mtime1, $mtime2);
+        return new CssLoaderOrchestrator(
+            new TestContextDetector('staff'),
+            new FilesystemCssDiscovery($this->testDir),
+            new HtmlCssRenderer('/assets/custom/css'),
+            new OutputBufferInjectionStrategy()
+        );
     }
 
     #[Test]
@@ -125,16 +94,10 @@ class CssInjectionTest extends TestCase
         $this->createTestFile('my-staff-theme.css');
         $this->createTestFile('client-portal.css');
 
-        // Simulate staff context
-        $this->plugin->setTestContext('staff');
+        $page = $this->renderPage('staff');
 
-        $this->plugin->injectCssFiles($this->mockOst);
-
-        $headers = $this->mockOst->getExtraHeaders();
-        $headerString = implode("\n", $headers);
-
-        $this->assertStringContainsString('my-staff-theme.css', $headerString);
-        $this->assertStringNotContainsString('client-portal.css', $headerString);
+        $this->assertStringContainsString('my-staff-theme.css', $page);
+        $this->assertStringNotContainsString('client-portal.css', $page);
     }
 
     #[Test]
@@ -143,31 +106,19 @@ class CssInjectionTest extends TestCase
         $this->createTestFile('my-staff-theme.css');
         $this->createTestFile('client-portal.css');
 
-        // Simulate client context
-        $this->plugin->setTestContext('client');
+        $page = $this->renderPage('client');
 
-        $this->plugin->injectCssFiles($this->mockOst);
-
-        $headers = $this->mockOst->getExtraHeaders();
-        $headerString = implode("\n", $headers);
-
-        $this->assertStringContainsString('client-portal.css', $headerString);
-        $this->assertStringNotContainsString('my-staff-theme.css', $headerString);
+        $this->assertStringContainsString('client-portal.css', $page);
+        $this->assertStringNotContainsString('my-staff-theme.css', $page);
     }
 
     #[Test]
     public function doesNotInjectWhenDisabled(): void
     {
         $this->createTestFile('test-staff.css');
-        $this->plugin->setTestContext('staff');
+        $this->plugin->getConfig()?->set('enabled', false);
 
-        // Disable plugin via config
-        $this->plugin->getConfig()->set('enabled', false);
-
-        $this->plugin->injectCssFiles($this->mockOst);
-
-        $headers = $this->mockOst->getExtraHeaders();
-        $this->assertEmpty($headers);
+        $this->assertSame(self::PAGE, $this->renderPage('staff'));
     }
 
     #[Test]
@@ -176,27 +127,8 @@ class CssInjectionTest extends TestCase
         $this->createTestFile('test-staff.css');
         $this->createTestFile('test-client.css');
 
-        // No context set (API/CLI)
-        $this->plugin->setTestContext(null);
-
-        $this->plugin->injectCssFiles($this->mockOst);
-
-        $headers = $this->mockOst->getExtraHeaders();
-        $this->assertEmpty($headers);
-    }
-
-    #[Test]
-    public function htmlEscapesUrl(): void
-    {
-        // Create file with potentially dangerous characters
-        $this->createTestFile('staff-test.css');
-
-        $files = $this->plugin->discoverCssFiles();
-        $link = $this->plugin->buildLinkTag($files['staff'][0]);
-
-        // Should use htmlspecialchars for the URL
-        $this->assertStringNotContainsString('<script>', $link);
-        $this->assertStringContainsString('href="', $link);
+        // No context (API/CLI)
+        $this->assertSame(self::PAGE, $this->renderPage(null));
     }
 
     #[Test]
@@ -206,17 +138,31 @@ class CssInjectionTest extends TestCase
         $this->createTestFile('staff-theme-2.css');
         $this->createTestFile('my-staff-overrides.css');
 
-        $this->plugin->setTestContext('staff');
+        $page = $this->renderPage('staff');
 
-        $this->plugin->injectCssFiles($this->mockOst);
-
-        $headers = $this->mockOst->getExtraHeaders();
-
-        // Should have 3 staff CSS files
-        $this->assertCount(3, $headers);
+        $this->assertSame(3, substr_count($page, '<link rel="stylesheet"'));
     }
 
-    // ========== New Architecture Tests ==========
+    #[Test]
+    public function linksPointBelowTheRootPathWithTheFileTime(): void
+    {
+        $this->createTestFile('test-staff.css');
+        touch($this->testDir . '/test-staff.css', 1700000000);
+
+        $page = $this->renderPage('staff');
+
+        $this->assertStringContainsString('href="/assets/custom/css/test-staff.css?v=1700000000"', $page);
+    }
+
+    #[Test]
+    public function callbackLeavesThePageAloneWithoutBootstrap(): void
+    {
+        $this->createTestFile('test-staff.css');
+
+        $this->assertSame(self::PAGE, custom_css_loader_ob_callback(self::PAGE));
+    }
+
+    // ========== Services ==========
 
     #[Test]
     public function rendererProducesValidHtml(): void
@@ -233,6 +179,16 @@ class CssInjectionTest extends TestCase
 
         $this->assertStringContainsString('<link rel="stylesheet"', $html);
         $this->assertStringContainsString('href="/assets/custom/css/staff-theme.css?v=1234567890"', $html);
+    }
+
+    #[Test]
+    public function rendererOmitsTheVersionWithoutFileTime(): void
+    {
+        $renderer = new HtmlCssRenderer('/assets/custom/css/');
+
+        $html = $renderer->render(new CssFileInfo('/path/to/staff-theme.css', 'staff-theme.css', 0));
+
+        $this->assertSame('<link rel="stylesheet" href="/assets/custom/css/staff-theme.css">', $html);
     }
 
     #[Test]
@@ -254,22 +210,13 @@ class CssInjectionTest extends TestCase
     }
 
     #[Test]
-    public function rendererEscapesUrlParameter(): void
+    public function rendererEscapesTheBaseUrl(): void
     {
-        $renderer = new HtmlCssRenderer('/assets/custom/css');
+        $renderer = new HtmlCssRenderer('/support "x"/assets/custom/css');
 
-        // Valid filename with mtime that could contain special chars
-        $fileInfo = new CssFileInfo(
-            path: '/path/to/staff-theme.css',
-            filename: 'staff-theme.css',
-            mtime: 1234567890
-        );
+        $html = $renderer->render(new CssFileInfo('/path/to/staff-theme.css', 'staff-theme.css', 1));
 
-        $html = $renderer->render($fileInfo);
-
-        // URL should be properly escaped
-        $this->assertStringContainsString('href="', $html);
-        $this->assertStringContainsString('staff-theme.css?v=1234567890', $html);
+        $this->assertStringContainsString('href="/support &quot;x&quot;/assets/custom/css/staff-theme.css?v=1"', $html);
     }
 
     #[Test]
@@ -277,10 +224,9 @@ class CssInjectionTest extends TestCase
     {
         $strategy = new OutputBufferInjectionStrategy();
 
-        $buffer = '<!DOCTYPE html><html><head><title>Test</title></head><body></body></html>';
         $cssLinks = ['<link rel="stylesheet" href="/test.css">'];
 
-        $result = $strategy->inject($buffer, $cssLinks);
+        $result = $strategy->inject(self::PAGE, $cssLinks);
 
         $this->assertStringContainsString('<!-- Custom CSS Loader Plugin -->', $result);
         $this->assertStringContainsString('<link rel="stylesheet" href="/test.css">', $result);
@@ -305,12 +251,9 @@ class CssInjectionTest extends TestCase
     {
         $strategy = new OutputBufferInjectionStrategy();
 
-        $buffer = '<!DOCTYPE html><html><head></head><body></body></html>';
-        $cssLinks = [];
+        $result = $strategy->inject(self::PAGE, []);
 
-        $result = $strategy->inject($buffer, $cssLinks);
-
-        $this->assertEquals($buffer, $result);
+        $this->assertEquals(self::PAGE, $result);
     }
 
     #[Test]
@@ -318,12 +261,7 @@ class CssInjectionTest extends TestCase
     {
         $this->createTestFile('staff-theme.css');
 
-        $orchestrator = new CssLoaderOrchestrator(
-            new TestContextDetector('staff'),
-            new FilesystemCssDiscovery($this->testDir),
-            new HtmlCssRenderer('/assets/custom/css'),
-            new OutputBufferInjectionStrategy()
-        );
+        $orchestrator = $this->newOrchestrator();
 
         // Prepare CSS
         $orchestrator->prepare();
@@ -332,29 +270,21 @@ class CssInjectionTest extends TestCase
         $this->assertCount(1, $orchestrator->getPendingCssLinks());
 
         // Inject into buffer
-        $buffer = '<!DOCTYPE html><html><head></head><body></body></html>';
-        $result = $orchestrator->injectIntoBuffer($buffer);
+        $result = $orchestrator->injectIntoBuffer(self::PAGE);
 
         $this->assertStringContainsString('staff-theme.css', $result);
     }
 
     #[Test]
-    public function orchestratorRespectsDisabledState(): void
+    public function orchestratorPreparesNothingWithoutMatchingFiles(): void
     {
-        $this->createTestFile('staff-theme.css');
+        $this->createTestFile('test-client.css');
 
-        $orchestrator = new CssLoaderOrchestrator(
-            new TestContextDetector('staff'),
-            new FilesystemCssDiscovery($this->testDir),
-            new HtmlCssRenderer('/assets/custom/css'),
-            new OutputBufferInjectionStrategy(),
-            enabled: false
-        );
-
+        $orchestrator = $this->newOrchestrator();
         $orchestrator->prepare();
 
         $this->assertFalse($orchestrator->isPrepared());
-        $this->assertEmpty($orchestrator->getPendingCssLinks());
+        $this->assertSame(self::PAGE, $orchestrator->injectIntoBuffer(self::PAGE));
     }
 
     #[Test]
@@ -362,12 +292,7 @@ class CssInjectionTest extends TestCase
     {
         $this->createTestFile('staff-theme.css');
 
-        $orchestrator = new CssLoaderOrchestrator(
-            new TestContextDetector('staff'),
-            new FilesystemCssDiscovery($this->testDir),
-            new HtmlCssRenderer('/assets/custom/css'),
-            new OutputBufferInjectionStrategy()
-        );
+        $orchestrator = $this->newOrchestrator();
 
         $orchestrator->prepare();
         $this->assertTrue($orchestrator->isPrepared());
@@ -375,17 +300,5 @@ class CssInjectionTest extends TestCase
         $orchestrator->clear();
         $this->assertFalse($orchestrator->isPrepared());
         $this->assertEmpty($orchestrator->getPendingCssLinks());
-    }
-
-    #[Test]
-    public function pluginOrchestratorIntegration(): void
-    {
-        $this->createTestFile('staff-theme.css');
-        $this->plugin->setTestContext('staff');
-
-        // Get orchestrator and verify it uses injected services
-        $orchestrator = $this->plugin->getOrchestrator();
-
-        $this->assertInstanceOf(CssLoaderOrchestrator::class, $orchestrator);
     }
 }

@@ -121,6 +121,8 @@ class AutoloaderGuardTest extends TestCase
     #[Test]
     public function cssIsInjectedWhenTheAutoloaderIsPresent(): void
     {
+        // The page goes out when PHP flushes the buffer at the end of the script,
+        // after it has freed the global variables, as on a real osTicket request
         $root = dirname(__DIR__, 2);
         symlink($root . '/vendor', $this->pluginDir . '/vendor');
         mkdir($this->pluginDir . '/css');
@@ -128,8 +130,8 @@ class AutoloaderGuardTest extends TestCase
 
         $result = $this->runScript(sprintf(<<<'PHP'
             $plugin = new CustomCssLoaderPlugin();
-            $plugin->setTestCssDirectory(%s);
-            $plugin->setTestContext('staff');
+            $plugin->setDiscoveryService(new CustomCssLoader\Discovery\FilesystemCssDiscovery(%s));
+            $plugin->setContextDetector(new CustomCssLoader\Context\TestContextDetector('staff'));
             $plugin->bootstrap();
             echo %s;
             PHP, var_export($this->pluginDir . '/css', true), var_export(self::PAGE, true)));
