@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Tests\Unit;
 
+use CustomCssLoader\Tests\Support\PluginProcess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -17,6 +18,8 @@ use PHPUnit\Framework\TestCase;
  */
 class AutoloaderGuardTest extends TestCase
 {
+    use PluginProcess;
+
     private const PLUGIN_FILES = ['class.CustomCssLoaderPlugin.php', 'config.php', 'plugin.php'];
 
     private const PAGE = '<html><head><title>t</title></head><body>ok</body></html>';
@@ -146,20 +149,6 @@ class AutoloaderGuardTest extends TestCase
         file_put_contents($this->pluginDir . '/vendor/autoload.php', $content);
     }
 
-    private function remove(string $path): void
-    {
-        if (is_dir($path) && !is_link($path)) {
-            foreach (array_diff(scandir($path) ?: [], ['.', '..']) as $entry) {
-                $this->remove($path . '/' . $entry);
-            }
-            rmdir($path);
-
-            return;
-        }
-
-        unlink($path);
-    }
-
     /**
      * @return array{exit: int, stdout: string, stderr: string, log: string}
      */
@@ -178,22 +167,9 @@ class AutoloaderGuardTest extends TestCase
             $body
         ));
 
-        // stderr goes to a file so that a chatty child cannot block on a full pipe
-        $process = proc_open(
-            [PHP_BINARY, '-d', 'display_errors=stderr', $script],
-            [1 => ['pipe', 'w'], 2 => ['file', $errorFile, 'w']],
-            $pipes
-        );
-        self::assertIsResource($process);
+        $result = $this->runPhpScript($script, $errorFile);
 
-        $stdout = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        $exit = proc_close($process);
-
-        return [
-            'exit' => $exit,
-            'stdout' => $stdout,
-            'stderr' => (string) file_get_contents($errorFile),
+        return $result + [
             'log' => is_file($this->errorLog) ? (string) file_get_contents($this->errorLog) : '',
         ];
     }

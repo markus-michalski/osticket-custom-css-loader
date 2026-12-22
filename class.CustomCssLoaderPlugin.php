@@ -160,11 +160,11 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Only one instance of this plugin makes sense.
+     * Only one instance of this plugin makes sense (osTicket plugin API).
      */
-    public function isSingleton(): bool
+    public function isMultiInstance(): bool
     {
-        return true;
+        return false;
     }
 
     /**
@@ -209,6 +209,8 @@ class CustomCssLoaderPlugin extends Plugin
      *
      * Note: During bootstrap(), the global $ost variable is not yet set.
      * CSS injection happens via output buffer callback registered at file include time.
+     * Runs on every request, so it only reads. Setup work belongs in enable(). There is no
+     * pre_upgrade() hook on purpose: osTicket 1.17/1.18 call it on every page load, too.
      */
     public function bootstrap(): void
     {
@@ -217,11 +219,9 @@ class CustomCssLoaderPlugin extends Plugin
             return;
         }
 
-        // Version tracking and auto-update
-        $this->checkVersion();
-
-        // Check if enabled (default to true if not set)
-        $enabled = $this->getConfig()->get('enabled');
+        // Check if enabled (default to true if not set or without a config object)
+        $config = $this->getConfig();
+        $enabled = $config !== null ? $config->get('enabled') : null;
         if ($enabled === null) {
             $enabled = true; // Default value
         }
@@ -376,16 +376,21 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Called when plugin is enabled in admin panel.
+     * Called once when the plugin is installed.
      *
-     * @return bool|array<string>
+     * osTicket ignores the return value, so a failure is also written to the log.
+     *
+     * @return bool false if the plugin instance could not be created
      */
-    public function enable(): bool|array
+    public function enable(): bool
     {
-        $errors = [];
+        // Folder and demo files first: they need no instance, and there is no second chance
+        $this->ensureCssDirectory();
+        $this->copyDemoFilesIfEmpty();
 
-        // Auto-create instance for singleton plugin
-        if ($this->isSingleton() && $this->getNumInstances() === 0) {
+        // Single-instance plugin: create the instance right away
+        if (!$this->isMultiInstance() && $this->getNumInstances() === 0) {
+            $errors = [];
             $vars = [
                 'name' => $this->getName(),
                 'isactive' => 1,
@@ -393,79 +398,14 @@ class CustomCssLoaderPlugin extends Plugin
             ];
 
             if (!$this->addInstance($vars, $errors)) {
-                return $errors;
+                // osTicket leaves $errors empty when the settings form is invalid
+                error_log('[Custom-CSS-Loader] Failed to create the plugin instance: '
+                    . ($errors === [] ? 'the settings form did not validate' : implode('; ', $errors)));
+                return false;
             }
         }
-
-        // Create CSS directory if it doesn't exist
-        $this->ensureCssDirectory();
-
-        // Copy demo files if directory is empty
-        $this->copyDemoFilesIfEmpty();
-
-        // Save installed version
-        $this->saveInstalledVersion();
 
         return true;
-    }
-
-    /**
-     * Check plugin version and perform updates if needed.
-     */
-    public function checkVersion(): void
-    {
-        if (!defined('INCLUDE_DIR')) {
-            return;
-        }
-
-        $plugin_file = INCLUDE_DIR . 'plugins/' . basename(__DIR__) . '/plugin.php';
-
-        if (!file_exists($plugin_file)) {
-            return;
-        }
-
-        $plugin_info = include $plugin_file;
-        $current_version = $plugin_info['version'] ?? '0.0.0';
-        $installed_version = $this->getConfig()->get('installed_version');
-
-        if (!$installed_version || version_compare($installed_version, $current_version, '<')) {
-            $this->performUpdate($installed_version, $current_version);
-        }
-    }
-
-    /**
-     * Perform plugin update.
-     *
-     * @param string|null $from_version
-     * @param string $to_version
-     */
-    public function performUpdate(?string $from_version, string $to_version): void
-    {
-        // Ensure CSS directory exists on update
-        $this->ensureCssDirectory();
-
-        // Save new version
-        $this->saveInstalledVersion($to_version);
-    }
-
-    /**
-     * Save installed version to config.
-     *
-     * @param string|null $version
-     */
-    public function saveInstalledVersion(?string $version = null): void
-    {
-        if ($version === null && defined('INCLUDE_DIR')) {
-            $plugin_file = INCLUDE_DIR . 'plugins/' . basename(__DIR__) . '/plugin.php';
-            if (file_exists($plugin_file)) {
-                $plugin_info = include $plugin_file;
-                $version = $plugin_info['version'] ?? '1.0.0';
-            }
-        }
-
-        if ($version !== null) {
-            $this->getConfig()->set('installed_version', $version);
-        }
     }
 
     /**
@@ -537,10 +477,31 @@ class CustomCssLoaderPlugin extends Plugin
             return $this->testCssDirectory;
         }
 
-        // Production: osTicket root / assets/custom/css
-        if (defined('INCLUDE_DIR')) {
-            $osticket_root = dirname(INCLUDE_DIR);
-            return $osticket_root . '/' . self::CSS_DIR;
+        return self::resolveCssDirectoryPath(
+            defined('ROOT_DIR') ? (string) ROOT_DIR : null,
+            defined('INCLUDE_DIR') ? (string) INCLUDE_DIR : null
+        );
+    }
+
+    /**
+     * Resolve <osTicket root>/assets/custom/css, the folder the generated links point to.
+     *
+     * The root comes from ROOT_DIR, so the path stays right when include/ is moved
+     * outside the web root. Only without ROOT_DIR is the parent of INCLUDE_DIR used.
+     * Kept in this file because enable() needs it even without the Composer autoloader.
+     *
+     * @param string|null $rootDir    osTicket's ROOT_DIR, null if not defined
+     * @param string|null $includeDir osTicket's INCLUDE_DIR, null if not defined
+     * @return string Directory path without trailing slash, '' if neither is known
+     */
+    public static function resolveCssDirectoryPath(?string $rootDir, ?string $includeDir): string
+    {
+        if ($rootDir !== null && $rootDir !== '') {
+            return rtrim($rootDir, '/') . '/' . self::CSS_DIR;
+        }
+
+        if ($includeDir !== null && $includeDir !== '') {
+            return dirname($includeDir) . '/' . self::CSS_DIR;
         }
 
         return '';
@@ -631,8 +592,9 @@ class CustomCssLoaderPlugin extends Plugin
      */
     public function injectCssFiles(object $ost): void
     {
-        // Check if plugin is enabled (default to true if not set)
-        $enabled = $this->getConfig()->get('enabled');
+        // Check if plugin is enabled (default to true if not set or without a config object)
+        $config = $this->getConfig();
+        $enabled = $config !== null ? $config->get('enabled') : null;
         if ($enabled === null) {
             $enabled = true;
         }
