@@ -50,7 +50,7 @@ class Plugin
      *
      * @param array<string, mixed> $defaults
      */
-    public function getConfig(?\PluginInstance $instance = null, array $defaults = []): ?PluginConfig
+    public function getConfig(?\PluginInstance $instance = null, $defaults = []): ?PluginConfig
     {
         return $this->config;
     }
@@ -149,11 +149,15 @@ class PluginConfig
     /** @var array<string> keys written through set() */
     private array $writes = [];
 
+    /** Namespace the settings are stored under, null for a new instance */
+    public mixed $namespace;
+
     /**
      * @param array<string, mixed> $defaults
      */
-    public function __construct(mixed $section = null, array $defaults = [])
+    public function __construct(mixed $namespace = null, array $defaults = [])
     {
+        $this->namespace = $namespace;
         $this->config = $defaults + $this->config;
     }
 

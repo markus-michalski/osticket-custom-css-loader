@@ -9,7 +9,5 @@ parameters:
     ignoreErrors:
         # Mock Plugin doesn't have translate() method (osTicket-specific)
         - '#Call to an undefined static method CustomCssLoader\\Tests\\Mocks\\Plugin::translate#'
-        # Dynamic orchestrator type stored in $GLOBALS
-        - '#PHPDoc tag @var above assignment does not specify variable name#'
-        - '#PHPDoc tag @var contains unknown class CssLoaderOrchestrator#'
+    # "composer analyse" does not analyse config.php, so the pattern stays unmatched there
     reportUnmatchedIgnoredErrors: false

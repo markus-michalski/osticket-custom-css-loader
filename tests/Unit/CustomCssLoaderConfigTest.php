@@ -15,11 +15,18 @@ use PHPUnit\Framework\TestCase;
 class CustomCssLoaderConfigTest extends TestCase
 {
     #[Test]
+    public function configFormOffersOnlyTheEnableSwitch(): void
+    {
+        $options = (new CustomCssLoaderConfig())->getOptions();
+
+        $this->assertSame(['enabled'], array_keys($options));
+    }
+
+    #[Test]
     public function theEnableSwitchIsACheckboxThatIsOnByDefault(): void
     {
-        $field = (new CustomCssLoaderConfig())->getOptions()['enabled'];
+        $field = $this->enableSwitch();
 
-        $this->assertInstanceOf(BooleanField::class, $field);
         $this->assertSame('enabled', $field->get('id'));
         $this->assertTrue($field->get('default'));
         $this->assertSame('Enable Custom CSS Loader', $field->get('label'));
@@ -28,7 +35,7 @@ class CustomCssLoaderConfigTest extends TestCase
     #[Test]
     public function theSwitchDescriptionNamesTheFolderAndTheFilenameRules(): void
     {
-        $field = (new CustomCssLoaderConfig())->getOptions()['enabled'];
+        $field = $this->enableSwitch();
         $configuration = $field->get('configuration');
 
         $this->assertIsArray($configuration);
@@ -48,5 +55,13 @@ class CustomCssLoaderConfigTest extends TestCase
         $this->assertSame('one file', $_N('one file', 'many files', 1));
         $this->assertSame('many files', $_N('one file', 'many files', 2));
         $this->assertSame('many files', $_N('one file', 'many files', 0));
+    }
+
+    private function enableSwitch(): BooleanField
+    {
+        $field = (new CustomCssLoaderConfig())->getOptions()['enabled'];
+        self::assertInstanceOf(BooleanField::class, $field);
+
+        return $field;
     }
 }

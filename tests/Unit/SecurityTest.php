@@ -136,13 +136,23 @@ class SecurityTest extends TestCase
         // Create valid file
         $this->createTestFile('valid-staff.css');
 
-        // Create files with potentially problematic names (as files on disk)
-        // Note: Some invalid names can't be created on filesystem
+        // glob() skips dot files, the other two reach the allowlist check
         $this->createTestFile('.hidden-staff.css');
+        $this->createTestFile('bad staff.css');
+        $this->createTestFile('-staff.css');
 
-        $discovery = new FilesystemCssDiscovery($this->testDir);
-        $files = $discovery->discoverFiles();
+        $errorLog = $this->testDir . '/error.log';
+        $previousErrorLog = (string) ini_get('error_log');
+        ini_set('error_log', $errorLog);
+        try {
+            $files = (new FilesystemCssDiscovery($this->testDir))->discoverFiles();
+        } finally {
+            ini_set('error_log', $previousErrorLog);
+        }
 
+        $log = (string) @file_get_contents($errorLog);
+        $this->assertStringContainsString('Security: Invalid filename blocked: bad staff.css', $log);
+        $this->assertStringContainsString('Security: Invalid filename blocked: -staff.css', $log);
         // Only valid file should be discovered
         $this->assertCount(1, $files['staff']);
         $this->assertEquals('valid-staff.css', $files['staff'][0]->filename);

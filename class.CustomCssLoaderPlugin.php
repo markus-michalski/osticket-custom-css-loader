@@ -111,8 +111,8 @@ class CustomCssLoaderPlugin extends Plugin
 
     /**
      * What bootstrap() prepared for the output buffer callback. A static property,
-     * because PHP frees global variables at the end of the request before it
-     * flushes the output buffer, while static properties are still there.
+     * because PHP releases objects held only by global variables before it flushes
+     * the output buffer at the end of the request, while static properties stay.
      */
     private static ?CssLoaderOrchestrator $preparedOrchestrator = null;
 
@@ -142,8 +142,11 @@ class CustomCssLoaderPlugin extends Plugin
      */
     public function bootstrap(): void
     {
+        // Nothing of an earlier call survives, also when this one returns early
+        self::$preparedOrchestrator = null;
+
         // Missing autoloader was already logged when this file was included
-        if (!self::isAutoloaderAvailable() || !$this->isEnabled()) {
+        if (!self::isAutoloaderAvailable() || !$this->isCssLoadingEnabled()) {
             return;
         }
 
@@ -169,7 +172,9 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Use another context detector instead of the request-based one (for testing).
+     * Use another context detector instead of the request-based one.
+     *
+     * @internal Test seam, public so the tests can reach it
      */
     public function setContextDetector(ContextDetectorInterface $detector): void
     {
@@ -177,7 +182,9 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Use another discovery service; its base directory becomes the CSS directory (for testing).
+     * Use another discovery service; its base directory becomes the CSS directory.
+     *
+     * @internal Test seam, public so the tests can reach it
      */
     public function setDiscoveryService(CssFileDiscoveryInterface $discovery): void
     {
@@ -260,8 +267,9 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Clear the prepared orchestrator (for testing).
+     * Clear the prepared orchestrator.
      *
+     * @internal Test seam, public so the tests can reach it
      * @return void
      */
     public static function clearStaticState(): void
@@ -272,7 +280,7 @@ class CustomCssLoaderPlugin extends Plugin
     /**
      * The "enabled" setting; true when it is not set or there is no config object.
      */
-    private function isEnabled(): bool
+    private function isCssLoadingEnabled(): bool
     {
         $config = $this->getConfig();
         $enabled = $config !== null ? $config->get('enabled') : null;
@@ -339,6 +347,7 @@ class CustomCssLoaderPlugin extends Plugin
             $source = $demo_dir . '/' . $file;
             $target = $css_dir . '/' . $file;
 
+            // The target check only guards against a file appearing since the glob() above
             if (file_exists($source) && !file_exists($target)) {
                 if (@copy($source, $target)) {
                     error_log('[Custom-CSS-Loader] Copied demo file: ' . $file);

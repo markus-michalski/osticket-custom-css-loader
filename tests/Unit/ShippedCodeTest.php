@@ -14,20 +14,36 @@ use PHPUnit\Framework\TestCase;
 class ShippedCodeTest extends TestCase
 {
     #[Test]
-    public function srcHoldsNoTestOnlyClass(): void
+    public function everyClassInSrcIsUsedByProductionCode(): void
     {
+        $root = dirname(__DIR__, 2);
+        $sources = [];
         $files = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS)
         );
-
-        $testFiles = [];
+        /** @var \SplFileInfo $file */
         foreach ($files as $file) {
-            if (preg_match('/(Test|Mock|Fake|Stub)\w*\.php$/', $file->getFilename()) === 1) {
-                $testFiles[] = $file->getFilename();
+            $sources[$file->getPathname()] = (string) file_get_contents($file->getPathname());
+        }
+        foreach (['class.CustomCssLoaderPlugin.php', 'config.php'] as $entry) {
+            $sources[$root . '/' . $entry] = (string) file_get_contents($root . '/' . $entry);
+        }
+
+        $unused = [];
+        foreach (array_keys($sources) as $path) {
+            if (!str_starts_with($path, $root . '/src/')) {
+                continue;
+            }
+            $class = basename($path, '.php');
+            $others = implode("\n", array_diff_key($sources, [$path => true]));
+            // A test double has no user outside the tests, whatever it is called
+            if (preg_match('/\b' . $class . '\b/', $others) !== 1) {
+                $unused[] = $class;
             }
         }
 
-        $this->assertSame([], $testFiles);
+        $this->assertSame([], $unused);
+        $this->assertStringNotContainsString('CustomCssLoader\\Tests', implode("\n", $sources));
         $this->assertFalse(class_exists('CustomCssLoader\\Context\\TestContextDetector'));
     }
 

@@ -32,6 +32,7 @@ jobs:
 
       # PCOV watches only src/ by default; the plugin class and config.php are in the root.
       # Tests in a child process (autoloader guard, filesystem layout) do not count.
+      # Calls PHPUnit directly for the -d options: keep in step with the "test" script.
       - name: Run tests with coverage
         if: matrix.php-version == '8.3'
         run: |

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace CustomCssLoader\Tests\Unit;
 
 use CustomCssLoader\Tests\Doubles\TestContextDetector;
+use CustomCssLoader\CssLoaderOrchestrator;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;
-use CustomCssLoaderConfig;
+use CustomCssLoader\Injection\InjectionStrategyInterface;
+use CustomCssLoader\Rendering\HtmlCssRenderer;
 use CustomCssLoaderPlugin;
 use CustomCssLoader\Tests\Support\PluginProcess;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -101,6 +103,60 @@ class PluginLifecycleTest extends TestCase
     }
 
     #[Test]
+    public function aLaterBootstrapDropsWhatAnEarlierOnePrepared(): void
+    {
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->bootstrap();
+
+        $this->plugin->getConfig()?->set('enabled', false);
+        $this->plugin->bootstrap();
+
+        $page = '<html><head></head><body></body></html>';
+        $this->assertSame($page, custom_css_loader_ob_callback($page));
+    }
+
+    #[Test]
+    public function theBufferCallbackKeepsThePageWhenInjectionThrows(): void
+    {
+        $strategy = new class () implements InjectionStrategyInterface {
+            public function inject(string $buffer, array $cssLinks): string
+            {
+                throw new \RuntimeException('injection broke');
+            }
+        };
+        $orchestrator = new CssLoaderOrchestrator(
+            new TestContextDetector('staff'),
+            new FilesystemCssDiscovery($this->cssDir),
+            new HtmlCssRenderer('/assets/custom/css'),
+            $strategy
+        );
+        // The plugin always injects with its own strategy, so put the orchestrator in place
+        (new \ReflectionProperty(CustomCssLoaderPlugin::class, 'preparedOrchestrator'))
+            ->setValue(null, $orchestrator);
+
+        $page = '<html><head></head><body></body></html>';
+
+        $this->assertSame($page, custom_css_loader_ob_callback($page));
+        $this->assertStringContainsString(
+            'Output buffer callback failed: injection broke',
+            (string) @file_get_contents($this->errorLog)
+        );
+    }
+
+    #[Test]
+    public function enableTouchesNoFilesWhenTheCssDirectoryIsUnknown(): void
+    {
+        $this->plugin->setDiscoveryService(new FilesystemCssDiscovery(''));
+
+        $this->assertTrue($this->plugin->enable());
+
+        $this->assertSame(1, $this->plugin->getNumInstances());
+        // Without the guards this would mkdir('') and copy the demo files to /
+        $this->assertFileDoesNotExist($this->errorLog);
+    }
+
+    #[Test]
     public function bootstrapInAnUnknownContextInjectsNothing(): void
     {
         mkdir($this->cssDir, 0755, true);
@@ -111,14 +167,6 @@ class PluginLifecycleTest extends TestCase
 
         $page = '<html><head></head><body></body></html>';
         $this->assertSame($page, custom_css_loader_ob_callback($page));
-    }
-
-    #[Test]
-    public function configFormOffersOnlyTheEnableSwitch(): void
-    {
-        $options = (new CustomCssLoaderConfig())->getOptions();
-
-        $this->assertSame(['enabled'], array_keys($options));
     }
 
     #[Test]
@@ -163,7 +211,7 @@ class PluginLifecycleTest extends TestCase
     }
 
     #[Test]
-    public function enableDoesNotOverwriteADemoFileThatIsThere(): void
+    public function enableAddsTheDemoFilesNextToOtherFiles(): void
     {
         // Not a .css file yet, so the folder counts as empty
         mkdir($this->cssDir, 0755, true);
