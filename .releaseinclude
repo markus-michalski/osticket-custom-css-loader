@@ -1,5 +1,6 @@
 # Release Include Rules for Custom CSS Loader Plugin
 # Only files and patterns listed here will be included in release ZIPs
+# CI builds the ZIP from this list and checks it: bin/check-release-package.sh
 
 # Core PHP Files
 plugin.php

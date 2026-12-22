@@ -8,13 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Nothing yet
+- Release ZIPs are checked automatically: production autoloader included, no tests or development files
 
 ### Changed
 - Nothing yet
 
 ### Fixed
-- Nothing yet
+- A missing or broken `vendor/` directory (for example after `git clone` without `composer install`), or running on PHP 8.0, no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request
 
 ## [2.0.1] - 2025-12-16
 

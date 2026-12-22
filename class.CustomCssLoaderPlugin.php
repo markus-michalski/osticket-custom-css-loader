@@ -12,8 +12,39 @@ declare(strict_types=1);
  * @license GPL-2.0-or-later
  */
 
-// PSR-4 autoloader for new architecture (via Composer)
-require_once __DIR__ . '/vendor/autoload.php';
+// PSR-4 autoloader for the src/ classes (via Composer). Without a usable one the
+// plugin stays inactive instead of ending every osTicket request in a fatal error.
+$customCssLoaderAutoload = __DIR__ . '/vendor/autoload.php';
+$customCssLoaderProblem = null;
+$customCssLoaderHint = 'Install a release ZIP or run "composer install --no-dev" in the plugin directory.';
+
+if (PHP_VERSION_ID < 80100) {
+    // Checked first: src/ needs PHP 8.1 syntax, and this names the cause in the log
+    $customCssLoaderProblem = 'PHP ' . PHP_VERSION . ' is too old, the plugin needs PHP 8.1 or newer';
+    $customCssLoaderHint = 'Update PHP to use the plugin.';
+} elseif (!is_file($customCssLoaderAutoload)) {
+    $customCssLoaderProblem = $customCssLoaderAutoload . ' is missing';
+} else {
+    try {
+        // @: a file missing behind the autoloader raises a warning before the Error
+        @require_once $customCssLoaderAutoload;
+        if (!@class_exists(\CustomCssLoader\CssLoaderOrchestrator::class)) {
+            $customCssLoaderProblem = $customCssLoaderAutoload . ' does not load the plugin classes';
+        }
+    } catch (\Throwable $e) {
+        $customCssLoaderProblem = $customCssLoaderAutoload . ' cannot be loaded (' . $e->getMessage() . ')';
+    }
+}
+
+if ($customCssLoaderProblem !== null) {
+    // Composer may have registered its class loader before failing, so remember the failure
+    defined('CUSTOM_CSS_LOADER_UNAVAILABLE') || define('CUSTOM_CSS_LOADER_UNAVAILABLE', true);
+    error_log(sprintf(
+        '[Custom CSS Loader] %s, the plugin stays inactive. %s',
+        $customCssLoaderProblem,
+        $customCssLoaderHint
+    ));
+}
 
 // Only include osTicket classes if they exist (not in test environment)
 if (defined('INCLUDE_DIR') && file_exists(INCLUDE_DIR . 'class.plugin.php')) {
@@ -81,7 +112,7 @@ function custom_css_loader_ob_callback(string $buffer): string
 
 // Start output buffering with callback at file include time (earliest possible)
 // This MUST happen before ANY output is sent
-if (!defined('CUSTOM_CSS_LOADER_OB_STARTED')) {
+if (!defined('CUSTOM_CSS_LOADER_OB_STARTED') && !defined('CUSTOM_CSS_LOADER_UNAVAILABLE')) {
     define('CUSTOM_CSS_LOADER_OB_STARTED', true);
     ob_start('custom_css_loader_ob_callback');
 }
@@ -119,6 +150,14 @@ class CustomCssLoaderPlugin extends Plugin
      * @var array<string>
      */
     private static array $css_link_tags = [];
+
+    /**
+     * Whether the Composer autoloader loaded and provides the src/ classes.
+     */
+    public static function isAutoloaderAvailable(): bool
+    {
+        return !defined('CUSTOM_CSS_LOADER_UNAVAILABLE');
+    }
 
     /**
      * Only one instance of this plugin makes sense.
@@ -173,6 +212,11 @@ class CustomCssLoaderPlugin extends Plugin
      */
     public function bootstrap(): void
     {
+        // Missing autoloader was already logged when this file was included
+        if (!self::isAutoloaderAvailable()) {
+            return;
+        }
+
         // Version tracking and auto-update
         $this->checkVersion();
 

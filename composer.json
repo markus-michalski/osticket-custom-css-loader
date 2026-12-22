@@ -36,6 +36,7 @@
         "analyse": "phpstan analyse src tests --level=max"
     },
     "config": {
+        "platform-check": false,
         "sort-packages": true
     }
 }
