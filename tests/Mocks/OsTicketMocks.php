@@ -13,22 +13,37 @@ namespace CustomCssLoader\Tests\Mocks;
 
 /**
  * Mock Plugin base class
+ *
+ * Follows osTicket 1.17/1.18 (include/class.plugin.php): enable() is called once on
+ * install and its return value is ignored, upgrade() calls pre_upgrade() whenever
+ * the plugin is loaded, isMultiInstance() decides whether more instances are allowed.
  */
 class Plugin
 {
-    protected PluginConfig $config;
+    protected ?PluginConfig $config;
 
     /** @var array<array<string, mixed>> */
     protected array $instances = [];
+
+    /** @var array<string, string>|null errors addInstance() reports, null = it succeeds */
+    private ?array $addInstanceErrors = null;
 
     public function __construct()
     {
         $this->config = new PluginConfig();
     }
 
-    public function getConfig(): PluginConfig
+    /**
+     * osTicket returns null when the plugin has no config class.
+     */
+    public function getConfig(): ?PluginConfig
     {
         return $this->config;
+    }
+
+    public function setConfig(?PluginConfig $config): void
+    {
+        $this->config = $config;
     }
 
     public function getName(): string
@@ -36,7 +51,7 @@ class Plugin
         return 'Custom CSS Loader';
     }
 
-    public function isSingleton(): bool
+    public function isMultiInstance(): bool
     {
         return true;
     }
@@ -47,12 +62,25 @@ class Plugin
     }
 
     /**
+     * @param array<string, string>|null $errors null lets addInstance() succeed
+     */
+    public function failAddInstance(?array $errors): void
+    {
+        $this->addInstanceErrors = $errors;
+    }
+
+    /**
      * @param array<string, mixed> $vars
-     * @param array<string> $errors
-     * @return bool
+     * @param array<string, string> $errors
+     * @return bool osTicket returns the instance or false
      */
     public function addInstance(array $vars, array &$errors): bool
     {
+        if ($this->addInstanceErrors !== null) {
+            $errors = $this->addInstanceErrors;
+            return false;
+        }
+
         $this->instances[] = $vars;
         return true;
     }
@@ -63,14 +91,22 @@ class Plugin
     }
 
     /**
-     * @return bool|array<string>
+     * @param array<string, string> $errors
      */
-    public function enable(): bool|array
+    public function upgrade(array &$errors = []): bool
+    {
+        return $this->pre_upgrade($errors) !== false;
+    }
+
+    /**
+     * @param array<string, string> $errors
+     */
+    public function pre_upgrade(array &$errors): bool
     {
         return true;
     }
 
-    public function disable(): bool
+    public function enable(): bool
     {
         return true;
     }
@@ -89,8 +125,10 @@ class PluginConfig
     /** @var array<string, mixed> */
     private array $config = [
         'enabled' => true,
-        'installed_version' => '1.0.0',
     ];
+
+    /** @var array<string> keys written through set() */
+    private array $writes = [];
 
     public function get(string $key): mixed
     {
@@ -100,6 +138,15 @@ class PluginConfig
     public function set(string $key, mixed $value): void
     {
         $this->config[$key] = $value;
+        $this->writes[] = $key;
+    }
+
+    /**
+     * @return array<string>
+     */
+    public function getWrites(): array
+    {
+        return $this->writes;
     }
 
     public function getForm(): MockForm

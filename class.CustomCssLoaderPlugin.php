@@ -160,11 +160,11 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Only one instance of this plugin makes sense.
+     * Only one instance of this plugin makes sense (osTicket plugin API).
      */
-    public function isSingleton(): bool
+    public function isMultiInstance(): bool
     {
-        return true;
+        return false;
     }
 
     /**
@@ -209,6 +209,7 @@ class CustomCssLoaderPlugin extends Plugin
      *
      * Note: During bootstrap(), the global $ost variable is not yet set.
      * CSS injection happens via output buffer callback registered at file include time.
+     * Runs on every request, so it only reads: setup work belongs in enable() and pre_upgrade().
      */
     public function bootstrap(): void
     {
@@ -217,11 +218,9 @@ class CustomCssLoaderPlugin extends Plugin
             return;
         }
 
-        // Version tracking and auto-update
-        $this->checkVersion();
-
-        // Check if enabled (default to true if not set)
-        $enabled = $this->getConfig()->get('enabled');
+        // Check if enabled (default to true if not set or without a config object)
+        $config = $this->getConfig();
+        $enabled = $config !== null ? $config->get('enabled') : null;
         if ($enabled === null) {
             $enabled = true; // Default value
         }
@@ -376,16 +375,17 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Called when plugin is enabled in admin panel.
+     * Called once when the plugin is installed.
      *
-     * @return bool|array<string>
+     * osTicket ignores the return value, so a failure is also written to the log.
+     *
+     * @return bool false if the plugin instance could not be created
      */
-    public function enable(): bool|array
+    public function enable(): bool
     {
-        $errors = [];
-
-        // Auto-create instance for singleton plugin
-        if ($this->isSingleton() && $this->getNumInstances() === 0) {
+        // Single-instance plugin: create the instance right away
+        if (!$this->isMultiInstance() && $this->getNumInstances() === 0) {
+            $errors = [];
             $vars = [
                 'name' => $this->getName(),
                 'isactive' => 1,
@@ -393,7 +393,8 @@ class CustomCssLoaderPlugin extends Plugin
             ];
 
             if (!$this->addInstance($vars, $errors)) {
-                return $errors;
+                error_log('[Custom-CSS-Loader] Failed to create the plugin instance: ' . implode('; ', $errors));
+                return false;
             }
         }
 
@@ -403,69 +404,23 @@ class CustomCssLoaderPlugin extends Plugin
         // Copy demo files if directory is empty
         $this->copyDemoFilesIfEmpty();
 
-        // Save installed version
-        $this->saveInstalledVersion();
-
         return true;
     }
 
     /**
-     * Check plugin version and perform updates if needed.
-     */
-    public function checkVersion(): void
-    {
-        if (!defined('INCLUDE_DIR')) {
-            return;
-        }
-
-        $plugin_file = INCLUDE_DIR . 'plugins/' . basename(__DIR__) . '/plugin.php';
-
-        if (!file_exists($plugin_file)) {
-            return;
-        }
-
-        $plugin_info = include $plugin_file;
-        $current_version = $plugin_info['version'] ?? '0.0.0';
-        $installed_version = $this->getConfig()->get('installed_version');
-
-        if (!$installed_version || version_compare($installed_version, $current_version, '<')) {
-            $this->performUpdate($installed_version, $current_version);
-        }
-    }
-
-    /**
-     * Perform plugin update.
+     * Update hook of osTicket's upgrade(), which also stores the plugin version.
      *
-     * @param string|null $from_version
-     * @param string $to_version
+     * osTicket 1.17/1.18 call upgrade() whenever the plugin is loaded, not only
+     * after a version change, so this must stay idempotent and cheap: it only
+     * creates the CSS directory if it is missing.
+     *
+     * @param array<string, string> $errors
      */
-    public function performUpdate(?string $from_version, string $to_version): void
+    public function pre_upgrade(&$errors): bool
     {
-        // Ensure CSS directory exists on update
         $this->ensureCssDirectory();
 
-        // Save new version
-        $this->saveInstalledVersion($to_version);
-    }
-
-    /**
-     * Save installed version to config.
-     *
-     * @param string|null $version
-     */
-    public function saveInstalledVersion(?string $version = null): void
-    {
-        if ($version === null && defined('INCLUDE_DIR')) {
-            $plugin_file = INCLUDE_DIR . 'plugins/' . basename(__DIR__) . '/plugin.php';
-            if (file_exists($plugin_file)) {
-                $plugin_info = include $plugin_file;
-                $version = $plugin_info['version'] ?? '1.0.0';
-            }
-        }
-
-        if ($version !== null) {
-            $this->getConfig()->set('installed_version', $version);
-        }
+        return true;
     }
 
     /**
@@ -652,8 +607,9 @@ class CustomCssLoaderPlugin extends Plugin
      */
     public function injectCssFiles(object $ost): void
     {
-        // Check if plugin is enabled (default to true if not set)
-        $enabled = $this->getConfig()->get('enabled');
+        // Check if plugin is enabled (default to true if not set or without a config object)
+        $config = $this->getConfig();
+        $enabled = $config !== null ? $config->get('enabled') : null;
         if ($enabled === null) {
             $enabled = true;
         }

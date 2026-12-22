@@ -57,18 +57,6 @@ class CustomCssLoaderConfig extends PluginConfig
                 ],
                 'default' => true
             ]),
-
-            'installed_version' => new TextboxField([
-                'id' => 'installed_version',
-                'label' => $__('Installed Version'),
-                'configuration' => [
-                    'desc' => $__('Currently installed version (automatically updated)'),
-                    'size' => 10,
-                    'length' => 10,
-                    'disabled' => true
-                ],
-                'default' => ''
-            ])
         ];
     }
 }
