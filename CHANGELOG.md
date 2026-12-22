@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Static analysis uses PHPStan 2 with one configuration (`phpstan.neon`, level max, including the tests) for `composer analyse` and CI
 
 ### Fixed
+- Stylesheets are only added to HTML pages. File downloads, attachments, exports, images and ajax responses are passed through unchanged, and no output buffer is started for them
+- An installation folder whose path contains `/api/` or `/scp/` no longer decides which stylesheets a page gets
+- Log entries about rejected CSS files stay on one line
 - A missing or broken `vendor/` directory (for example after `git clone` without `composer install`), or running on PHP 8.0, no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request
 - With the `include/` directory moved outside the web root, the CSS directory is now created at `<osTicket root>/assets/custom/css`, where the generated links point, instead of next to `include/` (which returned 404). **Updating such an installation:** move your files from `assets/custom/css` next to `include/` to `<osTicket root>/assets/custom/css`; they are not moved automatically
 - Saving the plugin settings no longer resets the stored version and repeats the update steps on the next request

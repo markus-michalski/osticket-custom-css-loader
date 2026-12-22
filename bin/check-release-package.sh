@@ -71,10 +71,6 @@ if (!CustomCssLoaderPlugin::isAutoloaderAvailable()) {
     fwrite(STDERR, "src/ classes cannot be autoloaded from the ZIP\n");
     exit(1);
 }
-if (!defined('CUSTOM_CSS_LOADER_OB_STARTED')) {
-    fwrite(STDERR, "output buffer was not started\n");
-    exit(1);
-}
 (new CustomCssLoaderPlugin())->bootstrap();
 echo "ok\n";
 PHP

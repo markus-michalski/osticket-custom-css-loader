@@ -61,6 +61,7 @@ use CustomCssLoader\Context\ProductionContextDetector;
 use CustomCssLoader\CssLoaderOrchestrator;
 use CustomCssLoader\Discovery\CssFileDiscoveryInterface;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;
+use CustomCssLoader\Injection\HtmlPageResponse;
 use CustomCssLoader\Injection\OutputBufferInjectionStrategy;
 use CustomCssLoader\Rendering\HtmlCssRenderer;
 
@@ -69,7 +70,7 @@ use CustomCssLoader\Rendering\HtmlCssRenderer;
  *
  * This function is called when the output buffer is flushed, usually at the end
  * of the request. It injects what bootstrap() prepared; without that the buffer
- * passes through unchanged.
+ * passes through unchanged, as does every response that is not an HTML page.
  *
  * Security: Wrapped in try-catch to prevent output buffer crashes.
  *
@@ -92,13 +93,6 @@ function custom_css_loader_ob_callback(string $buffer): string
     return $buffer;
 }
 
-// Start output buffering with callback at file include time (earliest possible)
-// This MUST happen before ANY output is sent
-if (!defined('CUSTOM_CSS_LOADER_OB_STARTED') && !defined('CUSTOM_CSS_LOADER_UNAVAILABLE')) {
-    define('CUSTOM_CSS_LOADER_OB_STARTED', true);
-    ob_start('custom_css_loader_ob_callback');
-}
-
 class CustomCssLoaderPlugin extends Plugin
 {
     /** @var string */
@@ -116,6 +110,9 @@ class CustomCssLoaderPlugin extends Plugin
      * the output buffer at the end of the request, while static properties stay.
      */
     private static ?CssLoaderOrchestrator $preparedOrchestrator = null;
+
+    /** Output buffer level of the buffer bootstrap() started, null before that */
+    private static ?int $bufferLevel = null;
 
     /**
      * Whether the Composer autoloader loaded and provides the src/ classes.
@@ -137,7 +134,8 @@ class CustomCssLoaderPlugin extends Plugin
      * Bootstrap plugin - called when osTicket initializes.
      *
      * Note: During bootstrap(), the global $ost variable is not yet set.
-     * CSS injection happens via output buffer callback registered at file include time.
+     * CSS injection happens via an output buffer callback, started here and only if there
+     * are stylesheets for this request. osTicket calls this before it sends any output.
      * Runs on every request, so it only reads. Setup work belongs in enable(). There is no
      * pre_upgrade() hook on purpose: osTicket 1.17/1.18 call it on every page load, too.
      */
@@ -153,18 +151,30 @@ class CustomCssLoaderPlugin extends Plugin
         $orchestrator = $this->createOrchestrator();
         $orchestrator->prepare();
 
+        if (!$orchestrator->isPrepared()) {
+            return;
+        }
+
         self::$preparedOrchestrator = $orchestrator;
+
+        // One buffer, however many instances call this
+        if (self::$bufferLevel === null) {
+            ob_start('custom_css_loader_ob_callback');
+            self::$bufferLevel = ob_get_level();
+        }
     }
 
     /**
      * Inject the CSS links that bootstrap() prepared (called by the output buffer callback).
      *
      * @param string $buffer The output buffer contents
+     * @param string[]|null $headers Response headers to judge by, null reads headers_list()
      * @return string The buffer with the links before </head>, unchanged if nothing was prepared
+     *                or the response is not an HTML page
      */
-    public static function injectPreparedCss(string $buffer): string
+    public static function injectPreparedCss(string $buffer, ?array $headers = null): string
     {
-        if (self::$preparedOrchestrator === null) {
+        if (self::$preparedOrchestrator === null || !HtmlPageResponse::mayBeChanged($headers ?? headers_list())) {
             return $buffer;
         }
 
@@ -286,6 +296,11 @@ class CustomCssLoaderPlugin extends Plugin
     public static function clearStaticState(): void
     {
         self::$preparedOrchestrator = null;
+
+        if (self::$bufferLevel !== null && ob_get_level() === self::$bufferLevel) {
+            ob_end_clean();
+        }
+        self::$bufferLevel = null;
     }
 
     /**

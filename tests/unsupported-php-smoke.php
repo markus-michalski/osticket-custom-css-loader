@@ -15,6 +15,7 @@ ini_set('error_log', $log);
 require __DIR__ . '/Mocks/OsTicketMocks.php';
 require __DIR__ . '/../class.CustomCssLoaderPlugin.php';
 
+$level = ob_get_level();
 (new CustomCssLoaderPlugin())->bootstrap();
 
 $message = (string) file_get_contents($log);
@@ -22,7 +23,7 @@ unlink($log);
 
 $failures = array_keys(array_filter([
     'PHP version is not older than 8.1' => PHP_VERSION_ID >= 80100,
-    'output buffer was started' => defined('CUSTOM_CSS_LOADER_OB_STARTED'),
+    'output buffer was started' => ob_get_level() !== $level,
     'plugin reports a usable autoloader' => CustomCssLoaderPlugin::isAutoloaderAvailable(),
     'log message does not name the PHP version' => strpos($message, 'needs PHP 8.1 or newer') === false,
     'the autoloader was loaded' => class_exists('Composer\Autoload\ClassLoader', false),

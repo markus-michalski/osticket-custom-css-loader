@@ -17,11 +17,28 @@ namespace CustomCssLoader\Context;
 class ProductionContextDetector implements ContextDetectorInterface
 {
     /**
+     * Scripts that include osTicket but never render a full page: downloads, images,
+     * fragments for the browser and the command line tool.
+     */
+    private const NON_PAGE_SCRIPTS = [
+        'ajax.php',
+        'autocron.php',
+        'avatar.php',
+        'captcha.php',
+        'export.php',
+        'file.php',
+        'logo.php',
+        'manage.php',
+    ];
+
+    /**
      * @param array<string, mixed>|null $server Server variables to read instead of
      *                                          $_SERVER, null reads $_SERVER on each call
+     * @param string|null $rootPath URL path of the helpdesk, null reads ROOT_PATH
      */
     public function __construct(
-        private readonly ?array $server = null
+        private readonly ?array $server = null,
+        private readonly ?string $rootPath = null
     ) {
     }
 
@@ -50,6 +67,10 @@ class ProductionContextDetector implements ContextDetectorInterface
      */
     public function isStaff(): bool
     {
+        if ($this->isNonPageScript()) {
+            return false;
+        }
+
         // Check constant first (may be set after bootstrap)
         if (defined('OSTSCPINC')) {
             return true;
@@ -68,6 +89,10 @@ class ProductionContextDetector implements ContextDetectorInterface
      */
     public function isClient(): bool
     {
+        if ($this->isNonPageScript()) {
+            return false;
+        }
+
         // Check constant first (may be set after bootstrap)
         if (defined('OSTCLIENTINC')) {
             return true;
@@ -85,8 +110,14 @@ class ProductionContextDetector implements ContextDetectorInterface
         return str_ends_with($script, '.php');
     }
 
+    private function isNonPageScript(): bool
+    {
+        return in_array(basename($this->getScriptName()), self::NON_PAGE_SCRIPTS, true);
+    }
+
     /**
-     * Get the script name from server variables.
+     * Get the script name from server variables, relative to the helpdesk, so that the
+     * installation folder cannot look like the staff panel or the API.
      *
      * @return string
      */
@@ -94,6 +125,9 @@ class ProductionContextDetector implements ContextDetectorInterface
     {
         $value = ($this->server ?? $_SERVER)['SCRIPT_NAME'] ?? '';
 
-        return is_string($value) ? $value : '';
+        $script = is_string($value) ? $value : '';
+        $root = $this->rootPath ?? (defined('ROOT_PATH') ? (string) ROOT_PATH : '/');
+
+        return str_starts_with($script, $root) ? '/' . substr($script, strlen($root)) : $script;
     }
 }

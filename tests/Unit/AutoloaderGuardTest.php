@@ -77,7 +77,6 @@ class AutoloaderGuardTest extends TestCase
             $plugin = new CustomCssLoaderPlugin();
             $plugin->bootstrap();
             fwrite(STDERR, json_encode([
-                'started' => defined('CUSTOM_CSS_LOADER_OB_STARTED'),
                 'addedBuffers' => ob_get_level() - $baseLevel,
                 'available' => CustomCssLoaderPlugin::isAutoloaderAvailable(),
             ]));
@@ -86,7 +85,7 @@ class AutoloaderGuardTest extends TestCase
 
         self::assertSame(0, $result['exit'], 'Plugin aborted the request: ' . $result['stderr'] . $result['log']);
         self::assertSame(self::PAGE, $result['stdout']);
-        self::assertSame('{"started":false,"addedBuffers":0,"available":false}', $result['stderr']);
+        self::assertSame('{"addedBuffers":0,"available":false}', $result['stderr']);
     }
 
     #[Test]

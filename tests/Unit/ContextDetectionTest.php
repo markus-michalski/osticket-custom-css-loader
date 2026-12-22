@@ -60,6 +60,18 @@ class ContextDetectionTest extends TestCase
             'API' => ['/api/tickets.json', null],
             'PHP file of the API' => ['/api/http.php', null],
             'static asset' => ['/assets/custom/css/my-staff.css', null],
+            'attachment download' => ['/file.php', null],
+            'attachment download below a subfolder' => ['/support/file.php', null],
+            'ajax' => ['/ajax.php', null],
+            'staff ajax' => ['/scp/ajax.php', null],
+            'captcha' => ['/captcha.php', null],
+            'logo' => ['/logo.php', null],
+            'staff logo' => ['/scp/logo.php', null],
+            'avatar' => ['/avatar.php', null],
+            'export download' => ['/scp/export.php', null],
+            'autocron image' => ['/scp/autocron.php', null],
+            'command line tool' => ['/var/www/manage.php', null],
+            'page with a similar name' => ['/profile.php', 'client'],
             'no script name' => [null, null],
             'script name is no string' => [['/scp/index.php'], null],
         ];
@@ -92,5 +104,17 @@ class ContextDetectionTest extends TestCase
                 $_SERVER['SCRIPT_NAME'] = $previous;
             }
         }
+    }
+
+    #[Test]
+    public function theInstallationPathDoesNotDecideTheContext(): void
+    {
+        $client = new ProductionContextDetector(['SCRIPT_NAME' => '/api/desk/open.php'], '/api/desk/');
+        $api = new ProductionContextDetector(['SCRIPT_NAME' => '/api/desk/api/http.php'], '/api/desk/');
+        $staff = new ProductionContextDetector(['SCRIPT_NAME' => '/scp/desk/open.php'], '/scp/desk/');
+
+        $this->assertSame('client', $client->detect());
+        $this->assertNull($api->detect());
+        $this->assertSame('client', $staff->detect());
     }
 }
