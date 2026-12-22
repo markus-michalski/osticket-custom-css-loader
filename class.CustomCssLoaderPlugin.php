@@ -61,33 +61,42 @@ use CustomCssLoader\Context\ProductionContextDetector;
 use CustomCssLoader\CssLoaderOrchestrator;
 use CustomCssLoader\Discovery\CssFileDiscoveryInterface;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;
-use CustomCssLoader\Injection\HtmlPageResponse;
+use CustomCssLoader\Injection\HtmlPageBuffer;
 use CustomCssLoader\Injection\OutputBufferInjectionStrategy;
 use CustomCssLoader\Rendering\HtmlCssRenderer;
 
 /**
+ * Log a failure of the output buffer callback.
+ */
+function custom_css_loader_log_callback_error(\Throwable $e): void
+{
+    error_log(sprintf(
+        '[Custom CSS Loader] Output buffer callback failed: %s in %s:%d',
+        $e->getMessage(),
+        $e->getFile(),
+        $e->getLine()
+    ));
+}
+
+/**
  * Output buffer callback for CSS injection.
  *
- * This function is called when the output buffer is flushed, usually at the end
- * of the request. It injects what bootstrap() prepared; without that the buffer
- * passes through unchanged, as does every response that is not an HTML page.
+ * PHP calls this for every chunk and at the end of the request. It injects what
+ * bootstrap() prepared into HTML pages; without that, and for every response
+ * that is not an HTML page, the output passes through unchanged.
  *
  * Security: Wrapped in try-catch to prevent output buffer crashes.
  *
- * @param string $buffer The output buffer contents
- * @return string Modified buffer with CSS injected
+ * @param string $buffer The piece of output
+ * @param int $phase The PHP_OUTPUT_HANDLER_* flags
+ * @return string What to send now
  */
-function custom_css_loader_ob_callback(string $buffer): string
+function custom_css_loader_ob_callback(string $buffer, int $phase = PHP_OUTPUT_HANDLER_FINAL): string
 {
     try {
-        return CustomCssLoaderPlugin::injectPreparedCss($buffer);
+        return CustomCssLoaderPlugin::injectPreparedCss($buffer, null, $phase);
     } catch (\Throwable $e) {
-        error_log(sprintf(
-            '[Custom CSS Loader] Output buffer callback failed: %s in %s:%d',
-            $e->getMessage(),
-            $e->getFile(),
-            $e->getLine()
-        ));
+        custom_css_loader_log_callback_error($e);
     }
 
     return $buffer;
@@ -110,6 +119,9 @@ class CustomCssLoaderPlugin extends Plugin
      * the output buffer at the end of the request, while static properties stay.
      */
     private static ?CssLoaderOrchestrator $preparedOrchestrator = null;
+
+    /** Holds the page back until it is complete */
+    private static ?HtmlPageBuffer $pageBuffer = null;
 
     /** Output buffer level of the buffer bootstrap() started, null before that */
     private static ?int $bufferLevel = null;
@@ -159,7 +171,8 @@ class CustomCssLoaderPlugin extends Plugin
 
         // One buffer, however many instances call this
         if (self::$bufferLevel === null) {
-            ob_start('custom_css_loader_ob_callback');
+            // The chunk size lets downloads and exports pass through piece by piece
+            ob_start('custom_css_loader_ob_callback', 8192);
             self::$bufferLevel = ob_get_level();
         }
     }
@@ -167,18 +180,39 @@ class CustomCssLoaderPlugin extends Plugin
     /**
      * Inject the CSS links that bootstrap() prepared (called by the output buffer callback).
      *
-     * @param string $buffer The output buffer contents
+     * @param string $buffer The piece of output the callback received
      * @param string[]|null $headers Response headers to judge by, null reads headers_list()
-     * @return string The buffer with the links before </head>, unchanged if nothing was prepared
-     *                or the response is not an HTML page
+     * @param int $phase The PHP_OUTPUT_HANDLER_* flags, by default the only and last piece
+     * @return string What to send now: the page with the links before </head> once it is complete,
+     *                output that is not an HTML page as it came in
      */
-    public static function injectPreparedCss(string $buffer, ?array $headers = null): string
-    {
-        if (self::$preparedOrchestrator === null || !HtmlPageResponse::mayBeChanged($headers ?? headers_list())) {
+    public static function injectPreparedCss(
+        string $buffer,
+        ?array $headers = null,
+        int $phase = PHP_OUTPUT_HANDLER_FINAL
+    ): string {
+        $orchestrator = self::$preparedOrchestrator;
+        if ($orchestrator === null) {
             return $buffer;
         }
 
-        return self::$preparedOrchestrator->injectIntoBuffer($buffer);
+        self::$pageBuffer ??= new HtmlPageBuffer();
+
+        return self::$pageBuffer->handle(
+            $buffer,
+            $phase,
+            $headers ?? headers_list(),
+            static function (string $page) use ($orchestrator): string {
+                // Caught here: the page is already out of the buffer and must not get lost
+                try {
+                    return $orchestrator->injectIntoBuffer($page);
+                } catch (\Throwable $e) {
+                    custom_css_loader_log_callback_error($e);
+
+                    return $page;
+                }
+            }
+        );
     }
 
     /**
@@ -296,6 +330,7 @@ class CustomCssLoaderPlugin extends Plugin
     public static function clearStaticState(): void
     {
         self::$preparedOrchestrator = null;
+        self::$pageBuffer = null;
 
         if (self::$bufferLevel !== null && ob_get_level() === self::$bufferLevel) {
             ob_end_clean();

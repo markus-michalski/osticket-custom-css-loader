@@ -17,8 +17,9 @@ namespace CustomCssLoader\Context;
 class ProductionContextDetector implements ContextDetectorInterface
 {
     /**
-     * Scripts that include osTicket but never render a full page: downloads, images,
-     * fragments for the browser and the command line scripts.
+     * Scripts that include osTicket but never render a full page: images, fragments
+     * for the browser and the command line scripts. file.php is not one of them, it
+     * shows the login page. Downloads are recognised by their response headers.
      */
     private const NON_PAGE_SCRIPTS = [
         'ajax.php',
@@ -27,8 +28,6 @@ class ProductionContextDetector implements ContextDetectorInterface
         'captcha.php',
         'cron.php',
         'export.php',
-        'file.php',
-        'http.php',
         'logo.php',
         'manage.php',
         'pipe.php',
@@ -115,15 +114,7 @@ class ProductionContextDetector implements ContextDetectorInterface
 
     private function isNoPageRequest(): bool
     {
-        if (in_array(basename($this->getScriptName()), self::NON_PAGE_SCRIPTS, true)) {
-            return true;
-        }
-
-        // The panel scripts also deliver exports, some of them streamed and large
-        $query = ($this->server ?? $_SERVER)['QUERY_STRING'] ?? '';
-        parse_str(is_string($query) ? $query : '', $parameters);
-
-        return ($parameters['a'] ?? null) === 'export';
+        return in_array(basename($this->getScriptName()), self::NON_PAGE_SCRIPTS, true);
     }
 
     /**

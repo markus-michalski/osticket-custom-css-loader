@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Static analysis uses PHPStan 2 with one configuration (`phpstan.neon`, level max, including the tests) for `composer analyse` and CI
 
 ### Fixed
-- Stylesheets are only added to HTML pages. Downloads, attachments, exports, images and ajax responses are passed through unchanged. No output buffer is started when there is nothing to add, for export requests, or for the scripts that only deliver files, images or ajax responses
+- Stylesheets are only added to HTML pages. Downloads, attachments, exports, images and ajax responses are passed through unchanged. No output buffer is started when there is nothing to add, or for scripts that never show a page (ajax, images, command line). Downloads and exports pass through in small pieces instead of being collected in memory
 - An installation folder whose path contains `/api/` or `/scp/` no longer decides which stylesheets a page gets
 - Log entries about rejected CSS files stay on one line
 - A missing or broken `vendor/` directory (for example after `git clone` without `composer install`), or running on PHP 8.0, no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request

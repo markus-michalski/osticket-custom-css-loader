@@ -117,6 +117,57 @@ class ResponseHandlingTest extends TestCase
         }
     }
 
+    #[Test]
+    public function aPageWrittenInPiecesGetsTheStylesheetsOnce(): void
+    {
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->bootstrap();
+
+        $page = CustomCssLoaderPlugin::injectPreparedCss('<html><head></he', [], PHP_OUTPUT_HANDLER_START);
+        $page .= CustomCssLoaderPlugin::injectPreparedCss('ad><body>', [], PHP_OUTPUT_HANDLER_WRITE);
+        $page .= CustomCssLoaderPlugin::injectPreparedCss('</body></html>', [], PHP_OUTPUT_HANDLER_FINAL);
+
+        $this->assertSame(1, substr_count($page, 'my-staff.css'));
+        $this->assertStringEndsWith('</head><body></body></html>', $page);
+    }
+
+    #[Test]
+    public function discardedOutputDoesNotComeBack(): void
+    {
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->bootstrap();
+
+        CustomCssLoaderPlugin::injectPreparedCss('discarded', [], PHP_OUTPUT_HANDLER_START);
+        CustomCssLoaderPlugin::injectPreparedCss('', [], PHP_OUTPUT_HANDLER_CLEAN);
+        $page = CustomCssLoaderPlugin::injectPreparedCss(self::PAGE, [], PHP_OUTPUT_HANDLER_FINAL);
+
+        $this->assertStringStartsWith('<html>', $page);
+    }
+
+    #[Test]
+    public function aLargeDownloadIsNotCollectedInMemory(): void
+    {
+        $body = $this->serveWithPlugin(
+            "ini_set('memory_limit', '16M'); header('Content-Type: text/csv');",
+            "for (\$i = 0; \$i < 640; \$i++) { echo str_repeat('x', 65536); }"
+        );
+
+        $this->assertSame(640 * 65536, strlen($body));
+    }
+
+    #[Test]
+    public function headersCanStillBeSetWhileALongPageIsWritten(): void
+    {
+        $body = $this->serveWithPlugin(
+            '',
+            "echo '<html><head></head><body>', str_repeat('x', 100000);\n"
+            . "echo headers_sent() ? 'sent' : 'open', '</body></html>';"
+        );
+
+        $this->assertStringContainsString('my-staff.css', $body);
+        $this->assertStringEndsWith('open</body></html>', $body);
+    }
+
     /**
      * @return array<string, array{string, bool}> response headers as PHP code, stylesheets added
      */
@@ -135,7 +186,21 @@ class ResponseHandlingTest extends TestCase
     #[DataProvider('servedResponses')]
     public function theBufferReadsTheHeadersOfTheRunningResponse(string $headers, bool $added): void
     {
-        // headers_list() is always empty on the command line, so ask a real web server
+        $body = $this->serveWithPlugin($headers, 'echo ' . var_export(self::PAGE, true) . ';');
+
+        if ($added) {
+            $this->assertStringContainsString('my-staff.css', $body);
+        } else {
+            $this->assertSame(self::PAGE, $body);
+        }
+    }
+
+    /**
+     * Ask a real web server: headers_list() is always empty on the command line.
+     * The script runs $before, then bootstraps the plugin and runs $after.
+     */
+    private function serveWithPlugin(string $headers, string $output): string
+    {
         file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
         $root = dirname(__DIR__, 2);
         $router = $this->cssDir . '/router.php';
@@ -143,22 +208,16 @@ class ResponseHandlingTest extends TestCase
             "<?php\ndefine('INCLUDE_DIR', %s);\ndefine('ROOT_PATH', '/');\nrequire %s;\nrequire %s;\n"
             . "\$plugin = new CustomCssLoaderPlugin();\n"
             . "\$plugin->setDiscoveryService(new \\CustomCssLoader\\Discovery\\FilesystemCssDiscovery(%s));\n"
-            . "\$_SERVER['SCRIPT_NAME'] = '/scp/index.php';\n\$plugin->bootstrap();\n%s\necho %s;\n",
+            . "\$_SERVER['SCRIPT_NAME'] = '/scp/index.php';\n\$plugin->bootstrap();\n%s\n%s\n",
             var_export($this->cssDir . '/', true),
             var_export($root . '/tests/Mocks/OsTicketMocks.php', true),
             var_export($root . '/class.CustomCssLoaderPlugin.php', true),
             var_export($this->cssDir, true),
             $headers,
-            var_export(self::PAGE, true)
+            $output
         ));
 
-        $body = $this->serve($router);
-
-        if ($added) {
-            $this->assertStringContainsString('my-staff.css', $body);
-        } else {
-            $this->assertSame(self::PAGE, $body);
-        }
+        return $this->serve($router);
     }
 
     private function serve(string $router): string

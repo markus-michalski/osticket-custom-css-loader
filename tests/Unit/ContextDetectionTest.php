@@ -61,8 +61,7 @@ class ContextDetectionTest extends TestCase
             'API' => ['/api/tickets.json', null],
             'PHP file of the API' => ['/api/http.php', null],
             'static asset' => ['/assets/custom/css/my-staff.css', null],
-            'attachment download' => ['/file.php', null],
-            'attachment download below a subfolder' => ['/support/file.php', null],
+            'file script, which also shows the login page' => ['/file.php', 'client'],
             'ajax' => ['/ajax.php', null],
             'staff ajax' => ['/scp/ajax.php', null],
             'captcha' => ['/captcha.php', null],
@@ -124,29 +123,6 @@ class ContextDetectionTest extends TestCase
         $this->assertSame('client', $staff->detect());
     }
 
-    /**
-     * @return array<string, array{string, string|null}> query string, context
-     */
-    public static function queryStrings(): array
-    {
-        return [
-            'export' => ['a=export', null],
-            'export with more parameters' => ['qh=abc&a=export&t=zip', null],
-            'other action' => ['a=add', 'staff'],
-            'other parameter' => ['sa=export', 'staff'],
-            'action is a list' => ['a[]=export', 'staff'],
-        ];
-    }
-
-    #[Test]
-    #[DataProvider('queryStrings')]
-    public function exportRequestsAreNoPages(string $query, ?string $context): void
-    {
-        $detector = new ProductionContextDetector(['SCRIPT_NAME' => '/scp/users.php', 'QUERY_STRING' => $query]);
-
-        $this->assertSame($context, $detector->detect());
-    }
-
     #[Test]
     #[RunInSeparateProcess]
     public function theOsTicketConstantsDoNotTurnOtherScriptsIntoPages(): void
@@ -154,7 +130,7 @@ class ContextDetectionTest extends TestCase
         define('OSTSCPINC', true);
         define('OSTCLIENTINC', true);
 
-        foreach (['/scp/ajax.php', '/file.php'] as $script) {
+        foreach (['/scp/ajax.php', '/logo.php'] as $script) {
             $detector = new ProductionContextDetector(['SCRIPT_NAME' => $script]);
 
             $this->assertFalse($detector->isStaff());
