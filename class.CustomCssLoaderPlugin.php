@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Custom CSS Loader Plugin for osTicket 1.18.x
+ * Custom CSS Loader Plugin for osTicket 1.17 and newer (see plugin.php)
  *
  * Automatically loads custom CSS files from assets/custom/css/
  * based on filename patterns (staff/client) for Admin Panel and Client Portal.
@@ -18,7 +18,8 @@ $customCssLoaderAutoload = __DIR__ . '/vendor/autoload.php';
 $customCssLoaderProblem = null;
 $customCssLoaderHint = 'Install a release ZIP or run "composer install --no-dev" in the plugin directory.';
 
-if (PHP_VERSION_ID < 80100) {
+// PHPStan assumes PHP 8.1+ from composer.json; this guard is for osTicket installs on PHP 8.0
+if (PHP_VERSION_ID < 80100) { // @phpstan-ignore smaller.alwaysFalse
     // Checked first: src/ needs PHP 8.1 syntax, and this names the cause in the log
     $customCssLoaderProblem = 'PHP ' . PHP_VERSION . ' is too old, the plugin needs PHP 8.1 or newer';
     $customCssLoaderHint = 'Update PHP to use the plugin.';
@@ -237,9 +238,19 @@ class CustomCssLoaderPlugin extends Plugin
         }
 
         return self::resolveCssDirectoryPath(
-            defined('ROOT_DIR') ? (string) ROOT_DIR : null,
-            defined('INCLUDE_DIR') ? (string) INCLUDE_DIR : null
+            self::pathConstant('ROOT_DIR'),
+            self::pathConstant('INCLUDE_DIR')
         );
+    }
+
+    /**
+     * Value of an osTicket path constant, null if it is not defined or no string.
+     */
+    private static function pathConstant(string $name): ?string
+    {
+        $value = defined($name) ? constant($name) : null;
+
+        return is_string($value) ? $value : null;
     }
 
     /**

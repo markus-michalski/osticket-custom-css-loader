@@ -13,7 +13,7 @@
         "php": ">=8.1"
     },
     "require-dev": {
-        "phpstan/phpstan": "^1.10",
+        "phpstan/phpstan": "^2.4",
         "phpunit/phpunit": "^10.5"
     },
     "autoload": {
@@ -33,12 +33,16 @@
     "scripts": {
         "test": "phpunit",
         "test:coverage": "phpunit --coverage-html coverage",
-        "analyse": "phpstan analyse src tests --level=max"
+        "analyse": "phpstan analyse"
     },
     "scripts-descriptions": {
+        "analyse": "Run PHPStan with phpstan.neon, the same settings as CI",
         "test": "Run PHPUnit. The PHP 8.3 CI job calls PHPUnit directly for coverage, keep both in step"
     },
     "config": {
+        "platform": {
+            "php": "8.1"
+        },
         "platform-check": false,
         "sort-packages": true
     }

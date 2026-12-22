@@ -83,6 +83,16 @@ class PluginFilesystemLayoutTest extends TestCase
     }
 
     #[Test]
+    public function aRootDirThatIsNoStringIsIgnored(): void
+    {
+        $result = $this->runPlugin(true, <<<'PHP'
+            echo json_encode(['directory' => $plugin->getCssDirectoryPath()]);
+            PHP, 'true');
+
+        self::assertSame($this->baseDir . '/private/assets/custom/css', $result['directory']);
+    }
+
+    #[Test]
     public function withoutRootDirTheDirectoryIsNextToInclude(): void
     {
         $result = $this->runPlugin(false, <<<'PHP'
@@ -140,7 +150,7 @@ class PluginFilesystemLayoutTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function runPlugin(bool $defineRootDir, string $body): array
+    private function runPlugin(bool $defineRootDir, string $body, ?string $rootDirLiteral = null): array
     {
         $root = dirname(__DIR__, 2);
         $script = $this->baseDir . '/run.php';
@@ -153,7 +163,9 @@ class PluginFilesystemLayoutTest extends TestCase
             . "\$out = ob_get_clean();\nfwrite(STDERR, \$out);\n",
             var_export($this->baseDir . '/error.log', true),
             var_export($this->includeDir, true),
-            $defineRootDir ? sprintf("define('ROOT_DIR', %s);\n", var_export($this->rootDir, true)) : '',
+            $defineRootDir
+                ? sprintf("define('ROOT_DIR', %s);\n", $rootDirLiteral ?? var_export($this->rootDir, true))
+                : '',
             var_export($root . '/tests/Mocks/OsTicketMocks.php', true),
             var_export($root . '/class.CustomCssLoaderPlugin.php', true),
             $body
@@ -167,6 +179,7 @@ class PluginFilesystemLayoutTest extends TestCase
         $decoded = json_decode($output, true);
         self::assertIsArray($decoded, $output);
 
-        return $decoded;
+        // A JSON object decodes to string keys; say so instead of asserting it in a doc comment
+        return array_combine(array_map(strval(...), array_keys($decoded)), $decoded);
     }
 }

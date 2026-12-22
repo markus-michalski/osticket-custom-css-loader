@@ -1,13 +1,20 @@
+# Used as-is by "composer analyse" and by CI: no level or paths on the command line
 parameters:
-    level: 8
+    level: max
     paths:
         - src
         - class.CustomCssLoaderPlugin.php
         - config.php
+        - tests
+    excludePaths:
+        # Runs on PHP 8.0 to prove the plugin stays inactive there; PHPStan analyses for PHP 8.1+
+        - tests/unsupported-php-smoke.php
     bootstrapFiles:
         - tests/bootstrap.php
     ignoreErrors:
-        # Mock Plugin doesn't have translate() method (osTicket-specific)
-        - '#Call to an undefined static method CustomCssLoader\\Tests\\Mocks\\Plugin::translate#'
-    # "composer analyse" does not analyse config.php, so the pattern stays unmatched there
-    reportUnmatchedIgnoredErrors: false
+        # osTicket's Plugin::translate() is called only after method_exists(); the test mock
+        # leaves it out on purpose to cover the fallback for an osTicket without it
+        -
+            identifier: staticMethod.notFound
+            path: config.php
+            count: 1

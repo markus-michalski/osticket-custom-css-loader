@@ -2,7 +2,7 @@
  * Wide Layout for osTicket Staff Panel
  *
  * Expands the default 960px container to use more screen space.
- * Uses color scheme from osticket-customizations (MLM Gallery Branding).
+ * The colors below are an example: replace them with your own.
  * Works with the Custom CSS Loader plugin.
  *
  * Filename: wide-layout-staff.css (contains "staff" = Admin Panel)
@@ -10,19 +10,14 @@
  */
 
 /* ==========================================================================
-   Color Variables - MLM Gallery Design System
+   Color Variables - example values, adjust to your design
    ========================================================================== */
 
 :root {
-    /* Primary Colors */
-    --primary: #1E3A5F;              /* blue-700 - Main color */
-    --primary-rgb: 30, 58, 95;       /* RGB for transparency */
-
-    /* Neutral Colors */
-    --neutral-light: #FFFFFF;        /* White */
-    --neutral-warm: #EAE6DF;         /* Warm Beige */
-    --neutral-gray: #CFCBCC;         /* Warm Gray */
-    --neutral-dark: #2C2B29;         /* Dark Gray */
+    --wide-layout-accent: #1E3A5F;        /* Header background */
+    --wide-layout-on-accent: #FFFFFF;     /* Text and links on the header */
+    --wide-layout-scroll-track: #EAE6DF;  /* Navigation scrollbar track */
+    --wide-layout-scroll-thumb: #CFCBCC;  /* Navigation scrollbar thumb */
 }
 
 /* ==========================================================================
@@ -47,21 +42,21 @@
    ========================================================================== */
 
 #header {
-    background-color: var(--primary) !important;
+    background-color: var(--wide-layout-accent) !important;
     background-image: none !important;
-    border-color: var(--primary) !important;
+    border-color: var(--wide-layout-accent) !important;
 }
 
 /* Logo - white text */
 #header a#logo {
-    color: var(--neutral-light) !important;
+    color: var(--wide-layout-on-accent) !important;
 }
 
 /* Header links - white */
 #header a,
 #header .pull-right a,
 #header #info a {
-    color: var(--primary) !important;
+    color: var(--wide-layout-on-accent) !important;
 }
 
 #header a:hover {
@@ -71,7 +66,7 @@
 /* Info area text */
 #header #info,
 #header .pull-right {
-    color: var(--primary) !important;
+    color: var(--wide-layout-on-accent) !important;
 }
 
 /* ==========================================================================
@@ -96,11 +91,11 @@
 }
 
 #nav::-webkit-scrollbar-track {
-    background: var(--neutral-warm);
+    background: var(--wide-layout-scroll-track);
 }
 
 #nav::-webkit-scrollbar-thumb {
-    background: var(--neutral-gray);
+    background: var(--wide-layout-scroll-thumb);
     border-radius: 2px;
 }
 
