@@ -113,6 +113,7 @@ class SecurityTest extends TestCase
             'starts with underscore' => ['_staff.css'],
             'starts with dot' => ['.staff.css'],
             'double extension' => ['staff.css.php'],
+            'trailing newline' => ["staff.css\n"],
             'uppercase extension' => ['staff.CSS'],
             'no extension' => ['staff'],
             'wrong extension' => ['staff.js'],

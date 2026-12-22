@@ -18,7 +18,7 @@ class CssFileInfo
      * Allowed filenames: letters, digits, hyphens and underscores, starting with a
      * letter or digit, ending in .css. Keeps quotes, paths and markup out of the link tags.
      */
-    private const FILENAME_PATTERN = '/^[a-zA-Z0-9][a-zA-Z0-9_-]*\.css$/';
+    private const FILENAME_PATTERN = '/^[a-zA-Z0-9][a-zA-Z0-9_-]*\.css$/D';
 
     public function __construct(
         public readonly string $path,

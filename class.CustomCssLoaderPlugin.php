@@ -142,9 +142,8 @@ class CustomCssLoaderPlugin extends Plugin
      */
     public function bootstrap(): void
     {
-        // Nothing of an earlier call survives, also when this one returns early
-        self::$preparedOrchestrator = null;
-
+        // osTicket calls this once per active instance on the same object. A disabled one
+        // returns early and leaves what an enabled one prepared.
         // Missing autoloader was already logged when this file was included
         if (!self::isAutoloaderAvailable() || !$this->isCssLoadingEnabled()) {
             return;
@@ -201,8 +200,9 @@ class CustomCssLoaderPlugin extends Plugin
     public function enable(): bool
     {
         // Folder and demo files first: they need no instance, and there is no second chance
-        $this->ensureCssDirectory();
-        $this->copyDemoFilesIfEmpty();
+        if ($this->ensureCssDirectory()) {
+            $this->copyDemoFilesIfEmpty();
+        }
 
         // Single-instance plugin: create the instance right away
         if (!$this->isMultiInstance() && $this->getNumInstances() === 0) {
@@ -323,16 +323,12 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Copy demo files to CSS directory if it's empty.
+     * Copy demo files to CSS directory if it's empty. The directory must exist.
      */
     private function copyDemoFilesIfEmpty(): void
     {
         $css_dir = $this->getCssDirectoryPath();
         $demo_dir = __DIR__ . '/assets/demo';
-
-        if ($css_dir === '') {
-            return;
-        }
 
         // Check if CSS directory is empty
         $existing_files = glob($css_dir . '/*.css');

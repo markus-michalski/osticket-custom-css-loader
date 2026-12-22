@@ -93,7 +93,7 @@ class Plugin
      * @param array<string, string> $errors
      * @return bool osTicket returns the instance or false
      */
-    public function addInstance(array $vars, array &$errors): bool
+    public function addInstance($vars, &$errors): bool
     {
         if ($this->addInstanceErrors !== null) {
             $errors = $this->addInstanceErrors;
@@ -112,7 +112,7 @@ class Plugin
     /**
      * @param array<string, string> $errors
      */
-    public function upgrade(array &$errors = []): bool
+    public function upgrade(&$errors = []): bool
     {
         return $this->pre_upgrade($errors) !== false;
     }
@@ -120,7 +120,7 @@ class Plugin
     /**
      * @param array<string, string> $errors
      */
-    public function pre_upgrade(array &$errors): bool
+    public function pre_upgrade(&$errors): bool
     {
         return true;
     }
@@ -161,12 +161,20 @@ class PluginConfig
         $this->config = $defaults + $this->config;
     }
 
-    public function get(string $key, mixed $default = null): mixed
+    /**
+     * @param string $key
+     * @param mixed $default
+     */
+    public function get($key, $default = null): mixed
     {
         return $this->config[$key] ?? $default;
     }
 
-    public function set(string $key, mixed $value): void
+    /**
+     * @param string $key
+     * @param mixed $value
+     */
+    public function set($key, $value): void
     {
         $this->config[$key] = $value;
         $this->writes[] = $key;

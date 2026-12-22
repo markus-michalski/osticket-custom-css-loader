@@ -6,6 +6,7 @@ namespace CustomCssLoader\Tests\Unit;
 
 use BooleanField;
 use CustomCssLoaderConfig;
+use CustomCssLoaderPlugin;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -14,6 +15,12 @@ use PHPUnit\Framework\TestCase;
  */
 class CustomCssLoaderConfigTest extends TestCase
 {
+    #[Test]
+    public function thePluginNamesThisClassAsItsConfig(): void
+    {
+        $this->assertSame(CustomCssLoaderConfig::class, (new CustomCssLoaderPlugin())->config_class);
+    }
+
     #[Test]
     public function configFormOffersOnlyTheEnableSwitch(): void
     {

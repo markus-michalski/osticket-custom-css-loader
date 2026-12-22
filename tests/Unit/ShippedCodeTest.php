@@ -23,10 +23,11 @@ class ShippedCodeTest extends TestCase
         );
         /** @var \SplFileInfo $file */
         foreach ($files as $file) {
-            $sources[$file->getPathname()] = (string) file_get_contents($file->getPathname());
+            // Without comments: a class named in a comment is not used by it
+            $sources[$file->getPathname()] = php_strip_whitespace($file->getPathname());
         }
         foreach (['class.CustomCssLoaderPlugin.php', 'config.php'] as $entry) {
-            $sources[$root . '/' . $entry] = (string) file_get_contents($root . '/' . $entry);
+            $sources[$root . '/' . $entry] = php_strip_whitespace($root . '/' . $entry);
         }
 
         $unused = [];

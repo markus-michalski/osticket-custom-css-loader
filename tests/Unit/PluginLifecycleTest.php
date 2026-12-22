@@ -102,18 +102,33 @@ class PluginLifecycleTest extends TestCase
         $this->assertSame($injected, str_contains($page, 'my-staff.css'));
     }
 
-    #[Test]
-    public function aLaterBootstrapDropsWhatAnEarlierOnePrepared(): void
+    /**
+     * @return array<string, array{bool, bool}> "enabled" of the first and second instance
+     */
+    public static function twoInstances(): array
     {
+        return [
+            'enabled, then disabled' => [true, false],
+            'disabled, then enabled' => [false, true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('twoInstances')]
+    public function oneEnabledInstanceIsEnoughWhateverTheOrder(bool $first, bool $second): void
+    {
+        // osTicket calls bootstrap() on the same object once per active instance. Installations
+        // from before the single-instance limit can have more than one.
         mkdir($this->cssDir, 0755, true);
         file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
-        $this->plugin->bootstrap();
 
-        $this->plugin->getConfig()?->set('enabled', false);
-        $this->plugin->bootstrap();
+        foreach ([$first, $second] as $enabled) {
+            $this->plugin->getConfig()?->set('enabled', $enabled);
+            $this->plugin->bootstrap();
+        }
 
-        $page = '<html><head></head><body></body></html>';
-        $this->assertSame($page, custom_css_loader_ob_callback($page));
+        $page = custom_css_loader_ob_callback('<html><head></head><body></body></html>');
+        $this->assertSame(1, substr_count($page, 'my-staff.css'));
     }
 
     #[Test]
@@ -149,10 +164,14 @@ class PluginLifecycleTest extends TestCase
     {
         $this->plugin->setDiscoveryService(new FilesystemCssDiscovery(''));
 
+        error_clear_last();
+
         $this->assertTrue($this->plugin->enable());
 
         $this->assertSame(1, $this->plugin->getNumInstances());
-        // Without the guards this would mkdir('') and copy the demo files to /
+        // A silenced mkdir() or copy() would still show up here
+        $this->assertNull(error_get_last());
+        // Without the guard this would mkdir('') and copy the demo files to /
         $this->assertFileDoesNotExist($this->errorLog);
     }
 
