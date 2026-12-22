@@ -8,13 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- CI builds the release ZIP from `.releaseinclude` with production dependencies and checks its content: plugin files and autoloader present, no tests or development files, plugin loads from the unpacked ZIP
+- Release ZIPs are checked automatically: production autoloader included, no tests or development files
 
 ### Changed
 - Nothing yet
 
 ### Fixed
-- A missing `vendor/` directory (for example after `git clone` without `composer install`) no longer ends every osTicket page in a fatal error; the plugin logs one message and stays inactive
+- A missing or broken `vendor/` directory (for example after `git clone` without `composer install`) no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request
 
 ## [2.0.1] - 2025-12-16
 

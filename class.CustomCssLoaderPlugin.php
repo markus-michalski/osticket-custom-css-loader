@@ -12,15 +12,31 @@ declare(strict_types=1);
  * @license GPL-2.0-or-later
  */
 
-// PSR-4 autoloader for the src/ classes (via Composer). Without it the plugin
-// stays inactive instead of ending every osTicket request in a fatal error.
-if (is_file(__DIR__ . '/vendor/autoload.php')) {
-    require_once __DIR__ . '/vendor/autoload.php';
-} else {
+// PSR-4 autoloader for the src/ classes (via Composer). Without a usable one the
+// plugin stays inactive instead of ending every osTicket request in a fatal error.
+$customCssLoaderAutoload = __DIR__ . '/vendor/autoload.php';
+$customCssLoaderProblem = 'is missing';
+
+if (is_file($customCssLoaderAutoload)) {
+    try {
+        // @: a file missing behind the autoloader raises a warning before the Error
+        @require_once $customCssLoaderAutoload;
+        $customCssLoaderProblem = @class_exists(\CustomCssLoader\CssLoaderOrchestrator::class)
+            ? null
+            : 'does not load the plugin classes';
+    } catch (\Error $e) {
+        $customCssLoaderProblem = 'cannot be loaded (' . $e->getMessage() . ')';
+    }
+}
+
+if ($customCssLoaderProblem !== null) {
+    // Composer may have registered its class loader before failing, so remember the failure
+    defined('CUSTOM_CSS_LOADER_UNAVAILABLE') || define('CUSTOM_CSS_LOADER_UNAVAILABLE', true);
     error_log(sprintf(
-        '[Custom CSS Loader] %s is missing, the plugin stays inactive. '
+        '[Custom CSS Loader] %s %s, the plugin stays inactive. '
         . 'Install a release ZIP or run "composer install --no-dev" in the plugin directory.',
-        __DIR__ . '/vendor/autoload.php'
+        $customCssLoaderAutoload,
+        $customCssLoaderProblem
     ));
 }
 
@@ -90,7 +106,7 @@ function custom_css_loader_ob_callback(string $buffer): string
 
 // Start output buffering with callback at file include time (earliest possible)
 // This MUST happen before ANY output is sent
-if (!defined('CUSTOM_CSS_LOADER_OB_STARTED') && class_exists(CssLoaderOrchestrator::class)) {
+if (!defined('CUSTOM_CSS_LOADER_OB_STARTED') && !defined('CUSTOM_CSS_LOADER_UNAVAILABLE')) {
     define('CUSTOM_CSS_LOADER_OB_STARTED', true);
     ob_start('custom_css_loader_ob_callback');
 }
@@ -130,11 +146,11 @@ class CustomCssLoaderPlugin extends Plugin
     private static array $css_link_tags = [];
 
     /**
-     * Whether the src/ classes can be loaded (Composer autoloader present and complete).
+     * Whether the Composer autoloader loaded and provides the src/ classes.
      */
     public static function isAutoloaderAvailable(): bool
     {
-        return class_exists(CssLoaderOrchestrator::class);
+        return !defined('CUSTOM_CSS_LOADER_UNAVAILABLE');
     }
 
     /**

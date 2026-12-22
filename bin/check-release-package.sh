@@ -5,9 +5,11 @@
 # no tests or development files, and the unpacked plugin must load without errors.
 #
 # Needs bash, php, composer, zip and unzip. Run from anywhere: bin/check-release-package.sh
+# RELEASEINCLUDE=<file> checks another whitelist, to prove that the check rejects a bad one.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+whitelist="$(readlink -f "${RELEASEINCLUDE:-$root/.releaseinclude}")"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -22,7 +24,8 @@ tar -C "$root" --exclude=./vendor --exclude=./.git --exclude=./.claude --exclude
     | tar -C "$work/source" -xf -
 (cd "$work/source" && composer install --no-dev --optimize-autoloader --no-interaction --no-progress --quiet)
 
-# 2. Pick files by .releaseinclude, as the release tooling does (exact paths and globs)
+# 2. Pick files by .releaseinclude (exact paths and globs). This repeats the include mode of
+#    the external release script (state of 2026-12): change both together.
 mkdir -p "$work/stage/plugin"
 cd "$work/source"
 while IFS= read -r pattern || [ -n "$pattern" ]; do
@@ -37,21 +40,21 @@ while IFS= read -r pattern || [ -n "$pattern" ]; do
         mkdir -p "$(dirname "$work/stage/plugin/$pattern")"
         cp -R "./$pattern" "$work/stage/plugin/$pattern"
     fi
-done < .releaseinclude
+done < "$whitelist"
 
 (cd "$work/stage" && zip -rq "$work/plugin.zip" plugin)
 entries="$(unzip -Z1 "$work/plugin.zip")"
 
-# 3. Required and forbidden entries
+# 3. Required entries, and nothing outside the allowed ones
 for required in plugin.php class.CustomCssLoaderPlugin.php config.php LICENSE \
+    assets/demo/custom-staff.css assets/demo/custom-client.css \
     vendor/autoload.php vendor/composer/autoload_real.php src/CssLoaderOrchestrator.php; do
     grep -qxF "plugin/$required" <<< "$entries" || fail "missing in ZIP: $required"
 done
 
-forbidden="$(grep -E \
-    '^plugin/(tests/|bin/|\.github/|\.claude/|\.git|CLAUDE\.md|composer\.(json|lock)|phpstan\.neon|phpunit\.xml)|^plugin/vendor/[^/]+/$' \
-    <<< "$entries" | grep -vxF 'plugin/vendor/composer/' || true)"
-[ -z "$forbidden" ] || fail "development files in ZIP:"$'\n'"$forbidden"
+allowed='^plugin/(|plugin\.php|class\.CustomCssLoaderPlugin\.php|config\.php|README\.md|LICENSE|CHANGELOG\.md|src/.*|assets/.*|vendor/|vendor/autoload\.php|vendor/composer/.*)$'
+unexpected="$(grep -vE "$allowed" <<< "$entries" || true)"
+[ -z "$unexpected" ] || fail "not allowed in ZIP:"$'\n'"$unexpected"
 
 # 4. The unpacked plugin loads with its own autoloader and boots without errors
 mkdir "$work/unpacked"
@@ -64,6 +67,10 @@ set_error_handler(static function (int $no, string $message, string $file, int $
 });
 require $argv[1];
 require $argv[2];
+if (!defined('CUSTOM_CSS_LOADER_OB_STARTED')) {
+    fwrite(STDERR, "output buffer was not started\n");
+    exit(1);
+}
 if (!CustomCssLoaderPlugin::isAutoloaderAvailable()) {
     fwrite(STDERR, "src/ classes cannot be autoloaded from the ZIP\n");
     exit(1);
