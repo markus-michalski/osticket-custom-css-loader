@@ -163,6 +163,9 @@ class SecurityTest extends TestCase
     public function logEntriesAboutRejectedFilenamesStayOnOneLine(): void
     {
         $this->createTestFile("two\nlines\r\x1b-staff.css");
+        $outside = $this->testDir . '-outside.css';
+        file_put_contents($outside, 'body {}');
+        symlink($outside, $this->testDir . "/up\n\x7f-staff.css");
         $errorLog = $this->testDir . '/error.log';
         $previousErrorLog = (string) ini_get('error_log');
         ini_set('error_log', $errorLog);
@@ -175,9 +178,13 @@ class SecurityTest extends TestCase
         }
 
         $lines = file($errorLog, FILE_IGNORE_NEW_LINES) ?: [];
-        $this->assertCount(2, $lines);
-        $this->assertStringContainsString('two\nlines\r\033-staff.css', $lines[0]);
-        $this->assertStringContainsString('two\nlines.css', $lines[1]);
+        unlink($outside);
+        $this->assertCount(3, $lines);
+        $log = implode("\n", $lines);
+        $this->assertStringContainsString('two\nlines\r\033-staff.css', $log);
+        $this->assertStringContainsString('Path traversal attempt blocked', $log);
+        $this->assertStringContainsString('up\n\177-staff.css', $log);
+        $this->assertStringContainsString('two\nlines.css', $log);
     }
 
     // ========== Renderer Validation Tests ==========

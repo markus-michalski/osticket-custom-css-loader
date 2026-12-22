@@ -26,7 +26,8 @@ final class HtmlPageResponse
 
             $unchangeable = match (strtolower(trim($name))) {
                 'content-type' => !str_starts_with($value, 'text/html'),
-                'content-disposition' => str_starts_with($value, 'attachment'),
+                // Sent as a file, whether it is offered for download or shown inline
+                'content-disposition' => true,
                 'content-length' => true,
                 default => false,
             };

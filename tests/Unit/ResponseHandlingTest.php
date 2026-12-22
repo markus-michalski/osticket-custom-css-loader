@@ -88,7 +88,9 @@ class ResponseHandlingTest extends TestCase
             'HTML in other case' => [['content-type:  TEXT/HTML'], true],
             'HTML attachment' => [['Content-Type: text/html', 'Content-Disposition: attachment; filename="a.html"'], false],
             'HTML attachment in other case' => [['content-disposition: ATTACHMENT'], false],
-            'HTML shown inline' => [['Content-Type: text/html', 'Content-Disposition: inline'], true],
+            'HTML sent as a file, inline' => [['Content-Type: text/html', 'Content-Disposition: inline'], false],
+            'file name only' => [['Content-Disposition: filename="a.html"'], false],
+            'other header' => [['Cache-Control: no-cache'], true],
             'plain text' => [['Content-Type: text/plain'], false],
             'CSV' => [['Content-Type: text/csv'], false],
             'binary' => [['Content-Type: application/octet-stream'], false],
@@ -166,8 +168,9 @@ class ResponseHandlingTest extends TestCase
         $address = (string) stream_socket_get_name($probe, false);
         fclose($probe);
 
-        $null = ['file', '/dev/null', 'w'];
-        $server = proc_open([PHP_BINARY, '-S', $address, $router], [1 => $null, 2 => $null], $pipes);
+        $log = $this->cssDir . '/server.log';
+        $output = ['file', $log, 'a'];
+        $server = proc_open([PHP_BINARY, '-S', $address, $router], [1 => $output, 2 => $output], $pipes);
         self::assertNotFalse($server);
 
         try {
@@ -176,9 +179,12 @@ class ResponseHandlingTest extends TestCase
                 if ($body !== false) {
                     return $body;
                 }
+                if (!proc_get_status($server)['running']) {
+                    break;
+                }
                 usleep(50_000);
             }
-            self::fail('The test server did not answer');
+            self::fail('The test server did not answer: ' . file_get_contents($log));
         } finally {
             proc_terminate($server);
             proc_close($server);

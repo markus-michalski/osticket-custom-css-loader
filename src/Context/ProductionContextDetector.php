@@ -18,17 +18,20 @@ class ProductionContextDetector implements ContextDetectorInterface
 {
     /**
      * Scripts that include osTicket but never render a full page: downloads, images,
-     * fragments for the browser and the command line tool.
+     * fragments for the browser and the command line scripts.
      */
     private const NON_PAGE_SCRIPTS = [
         'ajax.php',
         'autocron.php',
         'avatar.php',
         'captcha.php',
+        'cron.php',
         'export.php',
         'file.php',
+        'http.php',
         'logo.php',
         'manage.php',
+        'pipe.php',
     ];
 
     /**
@@ -67,7 +70,7 @@ class ProductionContextDetector implements ContextDetectorInterface
      */
     public function isStaff(): bool
     {
-        if ($this->isNonPageScript()) {
+        if ($this->isNoPageRequest()) {
             return false;
         }
 
@@ -89,7 +92,7 @@ class ProductionContextDetector implements ContextDetectorInterface
      */
     public function isClient(): bool
     {
-        if ($this->isNonPageScript()) {
+        if ($this->isNoPageRequest()) {
             return false;
         }
 
@@ -110,9 +113,17 @@ class ProductionContextDetector implements ContextDetectorInterface
         return str_ends_with($script, '.php');
     }
 
-    private function isNonPageScript(): bool
+    private function isNoPageRequest(): bool
     {
-        return in_array(basename($this->getScriptName()), self::NON_PAGE_SCRIPTS, true);
+        if (in_array(basename($this->getScriptName()), self::NON_PAGE_SCRIPTS, true)) {
+            return true;
+        }
+
+        // The panel scripts also deliver exports, some of them streamed and large
+        $query = ($this->server ?? $_SERVER)['QUERY_STRING'] ?? '';
+        parse_str(is_string($query) ? $query : '', $parameters);
+
+        return ($parameters['a'] ?? null) === 'export';
     }
 
     /**
@@ -125,7 +136,8 @@ class ProductionContextDetector implements ContextDetectorInterface
     {
         $value = ($this->server ?? $_SERVER)['SCRIPT_NAME'] ?? '';
 
-        $script = is_string($value) ? $value : '';
+        // On the command line the script name is the path as typed, often a relative one
+        $script = '/' . ltrim(is_string($value) ? $value : '', '/');
         $root = $this->rootPath ?? (defined('ROOT_PATH') ? (string) ROOT_PATH : '/');
 
         return str_starts_with($script, $root) ? '/' . substr($script, strlen($root)) : $script;

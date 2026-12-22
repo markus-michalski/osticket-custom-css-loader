@@ -7,8 +7,8 @@ namespace CustomCssLoader\Injection;
 /**
  * Interface for CSS injection strategies.
  *
- * The plugin injects through the output buffer callback that it starts when its
- * file is included (OutputBufferInjectionStrategy).
+ * The plugin injects through the output buffer callback that bootstrap() starts
+ * (OutputBufferInjectionStrategy).
  *
  * @author Markus Michalski
  * @license GPL-2.0-or-later
