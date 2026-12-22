@@ -41,7 +41,7 @@ class HtmlCssRenderer implements CssRendererInterface
         if (!CssFileInfo::isValidFilename($fileInfo->filename)) {
             error_log(sprintf(
                 '[Custom CSS Loader] Security: Invalid filename blocked in renderer: %s',
-                $fileInfo->filename
+                CssFileInfo::forLog($fileInfo->filename)
             ));
             return '';
         }

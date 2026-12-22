@@ -159,6 +159,27 @@ class SecurityTest extends TestCase
         $this->assertEquals('valid-staff.css', $files['staff'][0]->filename);
     }
 
+    #[Test]
+    public function logEntriesAboutRejectedFilenamesStayOnOneLine(): void
+    {
+        $this->createTestFile("two\nlines\r\x1b-staff.css");
+        $errorLog = $this->testDir . '/error.log';
+        $previousErrorLog = (string) ini_get('error_log');
+        ini_set('error_log', $errorLog);
+        try {
+            (new FilesystemCssDiscovery($this->testDir))->discoverFiles();
+            (new HtmlCssRenderer('/assets/custom/css'))
+                ->render(new CssFileInfo('/path/to/x.css', "two\nlines.css", 1));
+        } finally {
+            ini_set('error_log', $previousErrorLog);
+        }
+
+        $lines = file($errorLog, FILE_IGNORE_NEW_LINES) ?: [];
+        $this->assertCount(2, $lines);
+        $this->assertStringContainsString('two\nlines\r\033-staff.css', $lines[0]);
+        $this->assertStringContainsString('two\nlines.css', $lines[1]);
+    }
+
     // ========== Renderer Validation Tests ==========
 
     #[Test]

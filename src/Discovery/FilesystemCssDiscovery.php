@@ -122,7 +122,7 @@ class FilesystemCssDiscovery implements CssFileDiscoveryInterface
             if (!str_starts_with($realPath, $this->canonicalBaseDir . DIRECTORY_SEPARATOR)) {
                 error_log(sprintf(
                     '[Custom CSS Loader] Security: Path traversal attempt blocked: %s',
-                    $file
+                    CssFileInfo::forLog($file)
                 ));
                 continue;
             }
@@ -133,7 +133,7 @@ class FilesystemCssDiscovery implements CssFileDiscoveryInterface
             if (!CssFileInfo::isValidFilename($filename)) {
                 error_log(sprintf(
                     '[Custom CSS Loader] Security: Invalid filename blocked: %s',
-                    $filename
+                    CssFileInfo::forLog($filename)
                 ));
                 continue;
             }
