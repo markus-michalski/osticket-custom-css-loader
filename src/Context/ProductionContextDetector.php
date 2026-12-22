@@ -17,9 +17,11 @@ namespace CustomCssLoader\Context;
 class ProductionContextDetector implements ContextDetectorInterface
 {
     /**
-     * Scripts that include osTicket but never render a full page: images, fragments
-     * for the browser and the command line scripts. file.php is not one of them, it
-     * shows the login page. Downloads are recognised by their response headers.
+     * Scripts that include osTicket to deliver something else than a page: images, fragments
+     * for the browser, the command line scripts and export.php, which sends a finished
+     * export with readfile() that a buffer would hold in memory as a whole. file.php is
+     * not listed, it also shows the login page. Its downloads are recognised by their
+     * response headers.
      */
     private const NON_PAGE_SCRIPTS = [
         'ajax.php',

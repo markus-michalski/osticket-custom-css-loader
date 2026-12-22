@@ -8,8 +8,10 @@ namespace CustomCssLoader\Injection;
  * Handles the pieces of an output buffer that was started with a chunk size.
  *
  * An HTML page is held back until it is complete, so that it can be changed as a whole.
- * Everything else is passed on piece by piece and never collects in memory. Holding
- * the page back also keeps the response headers open while it is being written.
+ * Everything else is passed on as PHP hands it over. That keeps output written in pieces
+ * out of memory, but not a file sent with readfile() or fpassthru(): PHP passes it to
+ * the buffer as one piece. Holding the page back also keeps the response headers open
+ * while it is being written.
  *
  * @author Markus Michalski
  * @license GPL-2.0-or-later

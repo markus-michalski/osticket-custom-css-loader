@@ -145,6 +145,32 @@ class ResponseHandlingTest extends TestCase
     }
 
     #[Test]
+    public function discardingBeforeTheFirstPieceAndFlushingSendNothing(): void
+    {
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->bootstrap();
+
+        $discard = PHP_OUTPUT_HANDLER_START | PHP_OUTPUT_HANDLER_CLEAN;
+        $this->assertSame('', CustomCssLoaderPlugin::injectPreparedCss('discarded', [], $discard));
+        $this->assertSame('', CustomCssLoaderPlugin::injectPreparedCss('<html><he', [], PHP_OUTPUT_HANDLER_FLUSH));
+    }
+
+    #[Test]
+    public function heldOutputGoesOutOnceWhenTheResponseIsNoPageAfterAll(): void
+    {
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->bootstrap();
+        $csv = ['Content-Type: text/csv'];
+
+        $this->assertSame('', CustomCssLoaderPlugin::injectPreparedCss('first', [], PHP_OUTPUT_HANDLER_START));
+        $this->assertSame(
+            'firstsecond',
+            CustomCssLoaderPlugin::injectPreparedCss('second', $csv, PHP_OUTPUT_HANDLER_WRITE)
+        );
+        $this->assertSame('third', CustomCssLoaderPlugin::injectPreparedCss('third', $csv, PHP_OUTPUT_HANDLER_FINAL));
+    }
+
+    #[Test]
     public function aLargeDownloadIsNotCollectedInMemory(): void
     {
         $body = $this->serveWithPlugin(
@@ -197,7 +223,7 @@ class ResponseHandlingTest extends TestCase
 
     /**
      * Ask a real web server: headers_list() is always empty on the command line.
-     * The script runs $before, then bootstraps the plugin and runs $after.
+     * The script bootstraps the plugin, then runs $headers and $output (PHP code).
      */
     private function serveWithPlugin(string $headers, string $output): string
     {

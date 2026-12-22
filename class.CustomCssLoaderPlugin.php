@@ -171,7 +171,8 @@ class CustomCssLoaderPlugin extends Plugin
 
         // One buffer, however many instances call this
         if (self::$bufferLevel === null) {
-            // The chunk size lets downloads and exports pass through piece by piece
+            // The chunk size lets output written in pieces pass through. Code that reads the
+            // page back with ob_get_contents() needs its own ob_start().
             ob_start('custom_css_loader_ob_callback', 8192);
             self::$bufferLevel = ob_get_level();
         }
