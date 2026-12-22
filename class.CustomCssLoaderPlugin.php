@@ -19,7 +19,7 @@ $customCssLoaderProblem = null;
 $customCssLoaderHint = 'Install a release ZIP or run "composer install --no-dev" in the plugin directory.';
 
 if (PHP_VERSION_ID < 80100) {
-    // Checked first: Composer's platform check would already send an HTTP 500 status
+    // Checked first: src/ needs PHP 8.1 syntax, and this names the cause in the log
     $customCssLoaderProblem = 'PHP ' . PHP_VERSION . ' is too old, the plugin needs PHP 8.1 or newer';
     $customCssLoaderHint = 'Update PHP to use the plugin.';
 } elseif (!is_file($customCssLoaderAutoload)) {

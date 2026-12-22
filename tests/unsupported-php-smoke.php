@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Smoke test for PHP older than the plugin supports: the plugin file must load,
+ * Smoke test for PHP 8.0, which the plugin does not support: the plugin file must load,
  * stay inactive and leave the response untouched. PHPUnit needs PHP 8.1, so CI
  * runs this with PHP 8.0: php tests/unsupported-php-smoke.php
  */

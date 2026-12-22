@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Fixed
-- A missing or broken `vendor/` directory (for example after `git clone` without `composer install`) no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request
+- A missing or broken `vendor/` directory (for example after `git clone` without `composer install`), or running on PHP 8.0, no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request
 
 ## [2.0.1] - 2025-12-16
 
