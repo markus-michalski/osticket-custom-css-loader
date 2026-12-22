@@ -209,7 +209,8 @@ class CustomCssLoaderPlugin extends Plugin
      *
      * Note: During bootstrap(), the global $ost variable is not yet set.
      * CSS injection happens via output buffer callback registered at file include time.
-     * Runs on every request, so it only reads: setup work belongs in enable() and pre_upgrade().
+     * Runs on every request, so it only reads. Setup work belongs in enable(). There is no
+     * pre_upgrade() hook on purpose: osTicket 1.17/1.18 call it on every page load, too.
      */
     public function bootstrap(): void
     {
@@ -393,7 +394,9 @@ class CustomCssLoaderPlugin extends Plugin
             ];
 
             if (!$this->addInstance($vars, $errors)) {
-                error_log('[Custom-CSS-Loader] Failed to create the plugin instance: ' . implode('; ', $errors));
+                // osTicket leaves $errors empty when the settings form is invalid
+                error_log('[Custom-CSS-Loader] Failed to create the plugin instance: '
+                    . ($errors === [] ? 'the settings form did not validate' : implode('; ', $errors)));
                 return false;
             }
         }
@@ -403,22 +406,6 @@ class CustomCssLoaderPlugin extends Plugin
 
         // Copy demo files if directory is empty
         $this->copyDemoFilesIfEmpty();
-
-        return true;
-    }
-
-    /**
-     * Update hook of osTicket's upgrade(), which also stores the plugin version.
-     *
-     * osTicket 1.17/1.18 call upgrade() whenever the plugin is loaded, not only
-     * after a version change, so this must stay idempotent and cheap: it only
-     * creates the CSS directory if it is missing.
-     *
-     * @param array<string, string> $errors
-     */
-    public function pre_upgrade(&$errors): bool
-    {
-        $this->ensureCssDirectory();
 
         return true;
     }

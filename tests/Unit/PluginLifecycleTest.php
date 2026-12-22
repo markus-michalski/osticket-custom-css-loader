@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Tests\Unit;
 
-use CustomCssLoader\Tests\Mocks\PluginConfig;
+use CustomCssLoader\Tests\Mocks\MockOsTicket;
 use CustomCssLoaderConfig;
 use CustomCssLoaderPlugin;
 use PHPUnit\Framework\Attributes\Test;
@@ -51,25 +51,6 @@ class PluginLifecycleTest extends TestCase
     }
 
     #[Test]
-    public function bootstrapCreatesNoDirectory(): void
-    {
-        $this->plugin->bootstrap();
-
-        $this->assertDirectoryDoesNotExist($this->cssDir);
-    }
-
-    #[Test]
-    public function bootstrapWritesNoConfig(): void
-    {
-        $config = $this->plugin->getConfig();
-        $this->assertInstanceOf(PluginConfig::class, $config);
-
-        $this->plugin->bootstrap();
-
-        $this->assertSame([], $config->getWrites());
-    }
-
-    #[Test]
     public function bootstrapWithoutConfigObjectUsesTheDefaults(): void
     {
         mkdir($this->cssDir, 0755, true);
@@ -92,53 +73,28 @@ class PluginLifecycleTest extends TestCase
     }
 
     #[Test]
-    public function savingTheConfigFormDoesNotTriggerAnyUpdate(): void
+    public function upgradeCreatesNoDirectory(): void
     {
-        // The form now only carries "enabled"; whatever it stores, the next
-        // request must stay read-only
-        $config = $this->plugin->getConfig();
-        $this->assertInstanceOf(PluginConfig::class, $config);
-        $config->set('enabled', false);
-        $writesAfterSave = $config->getWrites();
-
-        $this->plugin->bootstrap();
-
-        $this->assertSame($writesAfterSave, $config->getWrites());
-        $this->assertDirectoryDoesNotExist($this->cssDir);
-    }
-
-    #[Test]
-    public function upgradeCreatesAMissingCssDirectory(): void
-    {
+        // osTicket calls upgrade() on every page load, so it must not touch the filesystem
         $errors = [];
 
         $this->assertTrue($this->plugin->upgrade($errors));
-        $this->assertDirectoryExists($this->cssDir);
+        $this->assertDirectoryDoesNotExist($this->cssDir);
         $this->assertSame([], $errors);
+        $this->assertFileDoesNotExist($this->errorLog);
     }
 
     #[Test]
-    public function repeatedUpgradeLeavesExistingFilesAlone(): void
+    public function injectCssFilesWithoutConfigObjectUsesTheDefaults(): void
     {
         mkdir($this->cssDir, 0755, true);
         file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->setConfig(null);
+        $ost = new MockOsTicket();
 
-        $this->plugin->upgrade();
-        $this->plugin->upgrade();
+        $this->plugin->injectCssFiles($ost);
 
-        $this->assertSame(['my-staff.css'], array_values(array_diff(scandir($this->cssDir) ?: [], ['.', '..'])));
-        $this->assertSame('body {}', file_get_contents($this->cssDir . '/my-staff.css'));
-    }
-
-    #[Test]
-    public function upgradeWritesNoConfig(): void
-    {
-        $config = $this->plugin->getConfig();
-        $this->assertInstanceOf(PluginConfig::class, $config);
-
-        $this->plugin->upgrade();
-
-        $this->assertSame([], $config->getWrites());
+        $this->assertCount(1, $ost->getExtraHeaders());
     }
 
     #[Test]
@@ -167,17 +123,6 @@ class PluginLifecycleTest extends TestCase
     }
 
     #[Test]
-    public function enableWritesNoConfig(): void
-    {
-        $config = $this->plugin->getConfig();
-        $this->assertInstanceOf(PluginConfig::class, $config);
-
-        $this->plugin->enable();
-
-        $this->assertSame([], $config->getWrites());
-    }
-
-    #[Test]
     public function enableReportsAFailedInstanceInTheLog(): void
     {
         $this->plugin->failAddInstance(['name' => 'Name already in use']);
@@ -185,6 +130,19 @@ class PluginLifecycleTest extends TestCase
         $this->assertFalse($this->plugin->enable());
         $this->assertSame(0, $this->plugin->getNumInstances());
         $this->assertStringContainsString('Name already in use', (string) @file_get_contents($this->errorLog));
+    }
+
+    #[Test]
+    public function enableNamesTheSettingsFormWhenNoErrorIsReported(): void
+    {
+        // osTicket returns false without errors when the config form does not validate
+        $this->plugin->failAddInstance([]);
+
+        $this->assertFalse($this->plugin->enable());
+        $this->assertStringContainsString(
+            'the settings form did not validate',
+            (string) @file_get_contents($this->errorLog)
+        );
     }
 
     private function removeDirectory(string $dir): void

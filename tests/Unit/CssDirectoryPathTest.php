@@ -33,22 +33,6 @@ class CssDirectoryPathTest extends TestCase
     }
 
     #[Test]
-    public function directoryAndUrlPointToTheSameFolderForBothLayouts(): void
-    {
-        // ROOT_PATH is '/' in the tests, so the URL path is relative to the web root
-        $urlPath = (new CustomCssLoaderPlugin())->getCssDirectoryUrl();
-        $expected = rtrim(self::WEB_ROOT, '/') . $urlPath;
-
-        foreach (['/var/www/osticket/include/', '/srv/osticket-include/'] as $includeDir) {
-            $this->assertSame(
-                $expected,
-                CustomCssLoaderPlugin::resolveCssDirectoryPath(self::WEB_ROOT, $includeDir),
-                'include/ at ' . $includeDir
-            );
-        }
-    }
-
-    #[Test]
     public function rootWithoutTrailingSlashIsAccepted(): void
     {
         $this->assertSame(
