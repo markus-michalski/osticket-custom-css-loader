@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - A missing or broken `vendor/` directory (for example after `git clone` without `composer install`), or running on PHP 8.0, no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request
+- With the `include/` directory moved outside the web root, the CSS directory is now created at `<osTicket root>/assets/custom/css`, where the generated links point, instead of next to `include/` (which returned 404)
 
 ## [2.0.1] - 2025-12-16
 

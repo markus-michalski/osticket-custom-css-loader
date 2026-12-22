@@ -537,10 +537,31 @@ class CustomCssLoaderPlugin extends Plugin
             return $this->testCssDirectory;
         }
 
-        // Production: osTicket root / assets/custom/css
-        if (defined('INCLUDE_DIR')) {
-            $osticket_root = dirname(INCLUDE_DIR);
-            return $osticket_root . '/' . self::CSS_DIR;
+        return self::resolveCssDirectoryPath(
+            defined('ROOT_DIR') ? (string) ROOT_DIR : null,
+            defined('INCLUDE_DIR') ? (string) INCLUDE_DIR : null
+        );
+    }
+
+    /**
+     * Resolve <osTicket root>/assets/custom/css, the folder the generated links point to.
+     *
+     * The root comes from ROOT_DIR, so the path stays right when include/ is moved
+     * outside the web root. Only without ROOT_DIR is the parent of INCLUDE_DIR used.
+     * Kept in this file because enable() needs it even without the Composer autoloader.
+     *
+     * @param string|null $rootDir    osTicket's ROOT_DIR, null if not defined
+     * @param string|null $includeDir osTicket's INCLUDE_DIR, null if not defined
+     * @return string Directory path without trailing slash, '' if neither is known
+     */
+    public static function resolveCssDirectoryPath(?string $rootDir, ?string $includeDir): string
+    {
+        if ($rootDir !== null && $rootDir !== '') {
+            return rtrim($rootDir, '/') . '/' . self::CSS_DIR;
+        }
+
+        if ($includeDir !== null && $includeDir !== '') {
+            return dirname($includeDir) . '/' . self::CSS_DIR;
         }
 
         return '';
