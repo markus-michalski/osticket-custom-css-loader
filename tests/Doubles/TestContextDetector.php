@@ -2,13 +2,16 @@
 
 declare(strict_types=1);
 
-namespace CustomCssLoader\Context;
+namespace CustomCssLoader\Tests\Doubles;
+
+use CustomCssLoader\Context\ContextDetectorInterface;
 
 /**
  * Test context detector with configurable forced context.
  *
  * Use this in unit tests to simulate different osTicket contexts
  * without depending on superglobals or osTicket constants.
+ * Lives in tests/ (autoload-dev), so it is not part of the release ZIP.
  *
  * @author Markus Michalski
  * @license GPL-2.0-or-later

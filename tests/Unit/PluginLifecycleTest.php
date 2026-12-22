@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Tests\Unit;
 
-use CustomCssLoader\Context\TestContextDetector;
+use CustomCssLoader\Tests\Doubles\TestContextDetector;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;
 use CustomCssLoaderConfig;
 use CustomCssLoaderPlugin;
 use CustomCssLoader\Tests\Support\PluginProcess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -68,6 +69,50 @@ class PluginLifecycleTest extends TestCase
         $this->assertStringContainsString('my-staff.css', $page);
     }
 
+    /**
+     * @return array<string, array{mixed, bool}> stored value of "enabled", CSS injected
+     */
+    public static function enabledValues(): array
+    {
+        return [
+            'not stored yet' => [null, true],
+            'true' => [true, true],
+            'stored as 1' => [1, true],
+            'stored as "1"' => ['1', true],
+            'false' => [false, false],
+            'stored as 0' => [0, false],
+            'stored as "0"' => ['0', false],
+            'stored as empty string' => ['', false],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('enabledValues')]
+    public function theEnabledSettingDecidesWhetherCssIsInjected(mixed $stored, bool $injected): void
+    {
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->getConfig()?->set('enabled', $stored);
+
+        $this->plugin->bootstrap();
+
+        $page = custom_css_loader_ob_callback('<html><head></head><body></body></html>');
+        $this->assertSame($injected, str_contains($page, 'my-staff.css'));
+    }
+
+    #[Test]
+    public function bootstrapInAnUnknownContextInjectsNothing(): void
+    {
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->setContextDetector(new TestContextDetector(null));
+
+        $this->plugin->bootstrap();
+
+        $page = '<html><head></head><body></body></html>';
+        $this->assertSame($page, custom_css_loader_ob_callback($page));
+    }
+
     #[Test]
     public function configFormOffersOnlyTheEnableSwitch(): void
     {
@@ -102,6 +147,59 @@ class PluginLifecycleTest extends TestCase
         $this->assertSame(1, $this->plugin->getNumInstances());
         $this->assertFileExists($this->cssDir . '/custom-staff.css');
         $this->assertFileExists($this->cssDir . '/custom-client.css');
+    }
+
+    #[Test]
+    public function enableKeepsExistingCssFilesAndAddsNoDemoFiles(): void
+    {
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/my-staff.css', 'body { color: red; }');
+
+        $this->assertTrue($this->plugin->enable());
+
+        $this->assertSame('body { color: red; }', file_get_contents($this->cssDir . '/my-staff.css'));
+        $this->assertFileDoesNotExist($this->cssDir . '/custom-staff.css');
+        $this->assertFileDoesNotExist($this->cssDir . '/custom-client.css');
+    }
+
+    #[Test]
+    public function enableDoesNotOverwriteADemoFileThatIsThere(): void
+    {
+        // Not a .css file yet, so the folder counts as empty
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/notes.txt', 'mine');
+
+        $this->plugin->enable();
+
+        $this->assertSame('mine', file_get_contents($this->cssDir . '/notes.txt'));
+        $this->assertFileExists($this->cssDir . '/custom-staff.css');
+    }
+
+    #[Test]
+    public function enableStillCreatesTheInstanceWhenTheDirectoryCannotBeCreated(): void
+    {
+        // A file where the assets/ folder should be makes mkdir() fail
+        file_put_contents($this->baseDir . '/assets', 'not a folder');
+
+        $this->assertTrue($this->plugin->enable());
+
+        $this->assertSame(1, $this->plugin->getNumInstances());
+        $this->assertDirectoryDoesNotExist($this->cssDir);
+        $this->assertStringContainsString(
+            'Failed to create directory: ' . $this->cssDir,
+            (string) @file_get_contents($this->errorLog)
+        );
+    }
+
+    #[Test]
+    public function enableLogsTheCreatedDirectoryAndDemoFiles(): void
+    {
+        $this->plugin->enable();
+
+        $log = (string) @file_get_contents($this->errorLog);
+        $this->assertStringContainsString('Created CSS directory: ' . $this->cssDir, $log);
+        $this->assertStringContainsString('Copied demo file: custom-staff.css', $log);
+        $this->assertStringContainsString('Copied demo file: custom-client.css', $log);
     }
 
     #[Test]

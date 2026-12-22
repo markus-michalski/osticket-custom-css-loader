@@ -6,7 +6,8 @@ namespace CustomCssLoader\Tests\Unit;
 
 use CustomCssLoader\Context\ContextDetectorInterface;
 use CustomCssLoader\Context\ProductionContextDetector;
-use CustomCssLoader\Context\TestContextDetector;
+use CustomCssLoader\Tests\Doubles\TestContextDetector;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -46,25 +47,50 @@ class ContextDetectionTest extends TestCase
         $this->assertTrue($detector->isClient());
     }
 
-    #[Test]
-    public function productionContextDetectorWithServerOverride(): void
+    /**
+     * @return array<string, array{mixed, string|null}>
+     */
+    public static function scriptNames(): array
     {
-        $detector = new ProductionContextDetector();
+        return [
+            'staff panel' => ['/scp/tickets.php', 'staff'],
+            'staff panel below a subfolder' => ['/support/scp/index.php', 'staff'],
+            'client portal' => ['/tickets.php', 'client'],
+            'client portal below a subfolder' => ['/support/open.php', 'client'],
+            'API' => ['/api/tickets.json', null],
+            'PHP file of the API' => ['/api/http.php', null],
+            'static asset' => ['/assets/custom/css/my-staff.css', null],
+            'no script name' => [null, null],
+            'script name is no string' => [['/scp/index.php'], null],
+        ];
+    }
 
-        // Simulate staff panel request
-        $detector->setServerVariables(['SCRIPT_NAME' => '/scp/tickets.php']);
-        $this->assertTrue($detector->isStaff());
-        $this->assertFalse($detector->isClient());
+    #[Test]
+    #[DataProvider('scriptNames')]
+    public function productionContextDetectorReadsTheScriptName(mixed $scriptName, ?string $context): void
+    {
+        $server = $scriptName === null ? [] : ['SCRIPT_NAME' => $scriptName];
+        $detector = new ProductionContextDetector($server);
 
-        // Simulate client portal request
-        $detector->setServerVariables(['SCRIPT_NAME' => '/tickets.php']);
-        $this->assertFalse($detector->isStaff());
-        $this->assertTrue($detector->isClient());
+        $this->assertSame($context, $detector->detect());
+        $this->assertSame($context === 'staff', $detector->isStaff());
+        $this->assertSame($context === 'client', $detector->isClient());
+    }
 
-        // Simulate API request
-        $detector->setServerVariables(['SCRIPT_NAME' => '/api/tickets.json']);
-        $this->assertFalse($detector->isStaff());
-        $this->assertFalse($detector->isClient());
-        $this->assertNull($detector->detect());
+    #[Test]
+    public function productionContextDetectorReadsTheRequestWithoutServerVariables(): void
+    {
+        $previous = $_SERVER['SCRIPT_NAME'] ?? null;
+        $_SERVER['SCRIPT_NAME'] = '/scp/tickets.php';
+
+        try {
+            $this->assertSame('staff', (new ProductionContextDetector())->detect());
+        } finally {
+            if ($previous === null) {
+                unset($_SERVER['SCRIPT_NAME']);
+            } else {
+                $_SERVER['SCRIPT_NAME'] = $previous;
+            }
+        }
     }
 }

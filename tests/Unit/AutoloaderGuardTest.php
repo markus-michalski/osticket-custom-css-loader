@@ -131,7 +131,7 @@ class AutoloaderGuardTest extends TestCase
         $result = $this->runScript(sprintf(<<<'PHP'
             $plugin = new CustomCssLoaderPlugin();
             $plugin->setDiscoveryService(new CustomCssLoader\Discovery\FilesystemCssDiscovery(%s));
-            $plugin->setContextDetector(new CustomCssLoader\Context\TestContextDetector('staff'));
+            $plugin->setContextDetector(new CustomCssLoader\Tests\Doubles\TestContextDetector('staff'));
             $plugin->bootstrap();
             echo %s;
             PHP, var_export($this->pluginDir . '/css', true), var_export(self::PAGE, true)));

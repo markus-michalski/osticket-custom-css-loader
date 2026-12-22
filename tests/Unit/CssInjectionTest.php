@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Tests\Unit;
 
-use CustomCssLoader\Context\TestContextDetector;
+use CustomCssLoader\Tests\Doubles\TestContextDetector;
 use CustomCssLoader\CssLoaderOrchestrator;
 use CustomCssLoader\Discovery\CssFileInfo;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;

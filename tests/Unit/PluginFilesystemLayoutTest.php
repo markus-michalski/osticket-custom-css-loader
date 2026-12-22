@@ -52,7 +52,7 @@ class PluginFilesystemLayoutTest extends TestCase
         file_put_contents($this->rootDir . 'assets/custom/css/my-staff.css', 'body {}');
 
         $result = $this->runPlugin(true, <<<'PHP'
-            $plugin->setContextDetector(new CustomCssLoader\Context\TestContextDetector('staff'));
+            $plugin->setContextDetector(new CustomCssLoader\Tests\Doubles\TestContextDetector('staff'));
             $plugin->bootstrap();
             echo json_encode([
                 'directory' => $plugin->getCssDirectoryPath(),
