@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, 'feature/**', 'refactor/**']
+    branches: [main, 'feature/**', 'refactor/**']
   pull_request:
-    branches: [main, develop]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -14,14 +17,20 @@ jobs:
         php-version: ['8.1', '8.2', '8.3', '8.4']
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: ${{ matrix.php-version }}
           # Coverage is measured in the 8.3 run only; the other runs need no driver
           coverage: ${{ matrix.php-version == '8.3' && 'pcov' || 'none' }}
+
+      # composer.lock is resolved for PHP 8.1 (config.platform), so every run installs the same versions
+      - name: Check composer.json and composer.lock
+        run: composer validate --strict
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
@@ -70,10 +79,12 @@ jobs:
   static-analysis:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
           coverage: none

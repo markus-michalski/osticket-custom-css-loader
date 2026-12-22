@@ -39,6 +39,9 @@
         "test": "Run PHPUnit. The PHP 8.3 CI job calls PHPUnit directly for coverage, keep both in step"
     },
     "config": {
+        "platform": {
+            "php": "8.1"
+        },
         "platform-check": false,
         "sort-packages": true
     }
