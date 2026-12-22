@@ -7,6 +7,7 @@ namespace CustomCssLoader\Tests\Unit;
 use CustomCssLoader\Tests\Mocks\MockOsTicket;
 use CustomCssLoaderConfig;
 use CustomCssLoaderPlugin;
+use CustomCssLoader\Tests\Support\PluginProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -16,6 +17,8 @@ use PHPUnit\Framework\TestCase;
  */
 class PluginLifecycleTest extends TestCase
 {
+    use PluginProcess;
+
     private string $baseDir;
     private string $cssDir;
     private string $errorLog;
@@ -45,7 +48,7 @@ class PluginLifecycleTest extends TestCase
     {
         ini_set('error_log', $this->previousErrorLog);
         CustomCssLoaderPlugin::clearStaticState();
-        $this->removeDirectory($this->baseDir);
+        $this->remove($this->baseDir);
 
         parent::tearDown();
     }
@@ -129,6 +132,8 @@ class PluginLifecycleTest extends TestCase
 
         $this->assertFalse($this->plugin->enable());
         $this->assertSame(0, $this->plugin->getNumInstances());
+        // enable() runs only on install, so the folder must not depend on the instance
+        $this->assertFileExists($this->cssDir . '/custom-staff.css');
         $this->assertStringContainsString('Name already in use', (string) @file_get_contents($this->errorLog));
     }
 
@@ -143,18 +148,5 @@ class PluginLifecycleTest extends TestCase
             'the settings form did not validate',
             (string) @file_get_contents($this->errorLog)
         );
-    }
-
-    private function removeDirectory(string $dir): void
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-
-        foreach (array_diff(scandir($dir) ?: [], ['.', '..']) as $entry) {
-            $path = $dir . '/' . $entry;
-            is_dir($path) ? $this->removeDirectory($path) : unlink($path);
-        }
-        rmdir($dir);
     }
 }

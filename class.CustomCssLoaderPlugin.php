@@ -384,6 +384,10 @@ class CustomCssLoaderPlugin extends Plugin
      */
     public function enable(): bool
     {
+        // Folder and demo files first: they need no instance, and there is no second chance
+        $this->ensureCssDirectory();
+        $this->copyDemoFilesIfEmpty();
+
         // Single-instance plugin: create the instance right away
         if (!$this->isMultiInstance() && $this->getNumInstances() === 0) {
             $errors = [];
@@ -400,12 +404,6 @@ class CustomCssLoaderPlugin extends Plugin
                 return false;
             }
         }
-
-        // Create CSS directory if it doesn't exist
-        $this->ensureCssDirectory();
-
-        // Copy demo files if directory is empty
-        $this->copyDemoFilesIfEmpty();
 
         return true;
     }

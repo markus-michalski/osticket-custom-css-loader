@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Tests\Unit;
 
+use CustomCssLoader\Tests\Support\PluginProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -16,6 +17,8 @@ use PHPUnit\Framework\TestCase;
  */
 class PluginFilesystemLayoutTest extends TestCase
 {
+    use PluginProcess;
+
     private string $baseDir;
     private string $rootDir;
     private string $includeDir;
@@ -140,38 +143,13 @@ class PluginFilesystemLayoutTest extends TestCase
         ));
 
         // The result goes to stderr: stdout passes through the plugin's output buffer
-        $process = proc_open(
-            [PHP_BINARY, '-d', 'display_errors=stderr', $script],
-            [1 => ['pipe', 'w'], 2 => ['file', $errorFile, 'w']],
-            $pipes
-        );
-        self::assertIsResource($process);
+        $result = $this->runPhpScript($script, $errorFile);
+        $output = $result['stderr'];
 
-        stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        $exit = proc_close($process);
-        $output = (string) file_get_contents($errorFile);
-
-        self::assertSame(0, $exit, $output);
+        self::assertSame(0, $result['exit'], $output);
         $decoded = json_decode($output, true);
         self::assertIsArray($decoded, $output);
 
         return $decoded;
-    }
-
-    private function remove(string $path): void
-    {
-        if (is_dir($path)) {
-            foreach (array_diff(scandir($path) ?: [], ['.', '..']) as $entry) {
-                $this->remove($path . '/' . $entry);
-            }
-            rmdir($path);
-
-            return;
-        }
-
-        if (is_file($path)) {
-            unlink($path);
-        }
     }
 }
