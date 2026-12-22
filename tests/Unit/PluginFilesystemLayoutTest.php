@@ -164,6 +164,7 @@ class PluginFilesystemLayoutTest extends TestCase
         $output = $result['stderr'];
 
         self::assertSame(0, $result['exit'], $output);
+        /** @var array<string, mixed>|null $decoded The script writes a JSON object */
         $decoded = json_decode($output, true);
         self::assertIsArray($decoded, $output);
 

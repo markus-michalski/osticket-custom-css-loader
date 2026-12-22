@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed unused internal code from the plugin class (old injection path, `injectCssFiles()`, deprecated test hooks); the filename rules and defaults now live in one place each. Pages look the same as before
 - The test helper `TestContextDetector` is no longer part of the plugin's `src/` folder and release ZIP. Unpacking a new version over the old folder leaves the unused file `src/Context/TestContextDetector.php`; you can delete it
 - CI runs with a read-only token and actions pinned to commit SHAs; Dependabot keeps actions and development dependencies current. `composer.lock` is now committed (resolved for PHP 8.1), so every CI run installs the same development tools. The release ZIP is unchanged
+- The README is short now (requirements, installation, license); usage, settings and troubleshooting are in the [wiki](https://faq.markus-michalski.net/en/osticket/custom-css-loader)
+- `LICENSE` holds the full GPL v2 text; the license is GPL-2.0-or-later everywhere
+- The demo file `wide-layout-staff.css` no longer names a customer design; its color variables are called `--wide-layout-*`. Copies you made earlier keep working unchanged
+- Static analysis uses PHPStan 2 with one configuration (`phpstan.neon`, level max, including the tests) for `composer analyse` and CI
 
 ### Fixed
 - A missing or broken `vendor/` directory (for example after `git clone` without `composer install`), or running on PHP 8.0, no longer ends every osTicket page in a fatal error; the plugin stays inactive and writes one log message per request
@@ -34,14 +38,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.0.0] - 2025-12-16
 
 ### Changed
-- fixed version in plugin.php
-- update PHP matrix to 8.1+ and add PHPStan job
-- Add src/ and composer.json to release include
-- Major architecture overhaul with security hardening
-- Add support development section to README
+- **New architecture:** the plugin class now only connects osTicket to separate services in `src/` (context detection, file discovery, link rendering, injection), loaded through the Composer autoloader. The release ZIP has to contain `vendor/autoload.php` (fixed in 2.0.1)
+- **Requires PHP 8.1 or newer** (1.0.0 ran on PHP 7.4) and declares osTicket 1.17 or newer in `plugin.php`
+- Only CSS files with a plain name are loaded: letters, digits, hyphens and underscores, starting with a letter or digit, ending in `.css`. Other files (for example with spaces or several dots) are skipped and logged
 
-### Fixed
-- use readonly properties instead of readonly class for PHP 8.1
+### Security
+- Files outside `assets/custom/css/`, also through symlinks, are no longer loaded
+- File names are checked again before the link tag is written; all URLs are escaped
+- The CSS links are inserted only once, before the first `</head>` of the page, instead of before every `</head>` in it
+- An error while inserting the links leaves the page unchanged instead of breaking it
 
 ## [1.0.0] - 2025-12-13
 
