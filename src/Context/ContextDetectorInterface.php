@@ -7,9 +7,8 @@ namespace CustomCssLoader\Context;
 /**
  * Interface for detecting the current osTicket context (staff/client).
  *
- * Implementations allow for different detection strategies:
- * - Production: Uses osTicket constants and request paths
- * - Testing: Returns a pre-configured context
+ * The plugin uses ProductionContextDetector (osTicket constants and request path);
+ * tests pass their own implementation to the plugin.
  *
  * @author Markus Michalski
  * @license GPL-2.0-or-later

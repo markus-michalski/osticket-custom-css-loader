@@ -20,12 +20,6 @@ use CustomCssLoader\Discovery\CssFileInfo;
 class HtmlCssRenderer implements CssRendererInterface
 {
     /**
-     * Allowed filename pattern - alphanumeric, hyphens, underscores only.
-     * Defense-in-depth: also validated in FilesystemCssDiscovery.
-     */
-    private const FILENAME_PATTERN = '/^[a-zA-Z0-9][a-zA-Z0-9_-]*\.css$/';
-
-    /**
      * @param string $baseUrl Base URL path (e.g., "/assets/custom/css")
      */
     public function __construct(
@@ -44,7 +38,7 @@ class HtmlCssRenderer implements CssRendererInterface
     public function render(CssFileInfo $fileInfo): string
     {
         // Defense-in-depth: validate filename even though discovery should have done this
-        if (!$this->isValidFilename($fileInfo->filename)) {
+        if (!CssFileInfo::isValidFilename($fileInfo->filename)) {
             error_log(sprintf(
                 '[Custom CSS Loader] Security: Invalid filename blocked in renderer: %s',
                 $fileInfo->filename
@@ -56,17 +50,6 @@ class HtmlCssRenderer implements CssRendererInterface
         $escapedUrl = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
 
         return sprintf('<link rel="stylesheet" href="%s">', $escapedUrl);
-    }
-
-    /**
-     * Validate filename against security allowlist.
-     *
-     * @param string $filename Filename to validate
-     * @return bool True if valid, false otherwise
-     */
-    public function isValidFilename(string $filename): bool
-    {
-        return preg_match(self::FILENAME_PATTERN, $filename) === 1;
     }
 
     /**

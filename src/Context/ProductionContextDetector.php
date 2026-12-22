@@ -17,9 +17,13 @@ namespace CustomCssLoader\Context;
 class ProductionContextDetector implements ContextDetectorInterface
 {
     /**
-     * @var array<string, mixed>|null Cached server variables for testing
+     * @param array<string, mixed>|null $server Server variables to read instead of
+     *                                          $_SERVER, null reads $_SERVER on each call
      */
-    private ?array $serverOverride = null;
+    public function __construct(
+        private readonly ?array $server = null
+    ) {
+    }
 
     /**
      * Detect the current context.
@@ -88,23 +92,8 @@ class ProductionContextDetector implements ContextDetectorInterface
      */
     private function getScriptName(): string
     {
-        if ($this->serverOverride !== null) {
-            $value = $this->serverOverride['SCRIPT_NAME'] ?? '';
-            return is_string($value) ? $value : '';
-        }
+        $value = ($this->server ?? $_SERVER)['SCRIPT_NAME'] ?? '';
 
-        $value = $_SERVER['SCRIPT_NAME'] ?? '';
         return is_string($value) ? $value : '';
-    }
-
-    /**
-     * Override server variables (for testing).
-     *
-     * @param array<string, mixed>|null $server
-     * @return void
-     */
-    public function setServerVariables(?array $server): void
-    {
-        $this->serverOverride = $server;
     }
 }

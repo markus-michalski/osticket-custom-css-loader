@@ -57,28 +57,18 @@ if (file_exists(__DIR__ . '/config.php')) {
 
 use CustomCssLoader\Context\ContextDetectorInterface;
 use CustomCssLoader\Context\ProductionContextDetector;
-use CustomCssLoader\Context\TestContextDetector;
 use CustomCssLoader\CssLoaderOrchestrator;
 use CustomCssLoader\Discovery\CssFileDiscoveryInterface;
-use CustomCssLoader\Discovery\CssFileInfo;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;
-use CustomCssLoader\Injection\InjectionStrategyInterface;
 use CustomCssLoader\Injection\OutputBufferInjectionStrategy;
-use CustomCssLoader\Rendering\CssRendererInterface;
 use CustomCssLoader\Rendering\HtmlCssRenderer;
-
-/**
- * Global orchestrator instance for output buffer callback.
- *
- * @var CssLoaderOrchestrator|null
- */
-$GLOBALS['__custom_css_loader_orchestrator'] = null;
 
 /**
  * Output buffer callback for CSS injection.
  *
- * This function is called when the output buffer is flushed.
- * It delegates to the orchestrator for actual injection.
+ * This function is called when the output buffer is flushed, usually at the end
+ * of the request. It injects what bootstrap() prepared; without that the buffer
+ * passes through unchanged.
  *
  * Security: Wrapped in try-catch to prevent output buffer crashes.
  *
@@ -88,16 +78,7 @@ $GLOBALS['__custom_css_loader_orchestrator'] = null;
 function custom_css_loader_ob_callback(string $buffer): string
 {
     try {
-        $orchestrator = $GLOBALS['__custom_css_loader_orchestrator'] ?? null;
-
-        if ($orchestrator instanceof CssLoaderOrchestrator) {
-            return $orchestrator->injectIntoBuffer($buffer);
-        }
-
-        // Fallback: Use legacy static method if new orchestrator not initialized
-        if (class_exists('CustomCssLoaderPlugin')) {
-            return CustomCssLoaderPlugin::legacyInjectCss($buffer);
-        }
+        return CustomCssLoaderPlugin::injectPreparedCss($buffer);
     } catch (\Throwable $e) {
         error_log(sprintf(
             '[Custom CSS Loader] Output buffer callback failed: %s in %s:%d',
@@ -125,31 +106,15 @@ class CustomCssLoaderPlugin extends Plugin
     // CSS directory relative to osTicket root
     public const CSS_DIR = 'assets/custom/css';
 
-    // Filename patterns (case-insensitive)
-    public const STAFF_PATTERN = '/staff/i';
-    public const CLIENT_PATTERN = '/client/i';
-
-    // ========== New Architecture ==========
-
-    private ?CssLoaderOrchestrator $orchestrator = null;
     private ?ContextDetectorInterface $contextDetector = null;
     private ?CssFileDiscoveryInterface $discovery = null;
-    private ?CssRendererInterface $renderer = null;
-    private ?InjectionStrategyInterface $injectionStrategy = null;
-
-    // ========== Legacy Support ==========
-
-    /** @deprecated Use orchestrator instead */
-    private ?string $testCssDirectory = null;
-
-    /** @deprecated Use orchestrator instead */
-    private ?string $testContext = null;
 
     /**
-     * @deprecated Use orchestrator instead
-     * @var array<string>
+     * What bootstrap() prepared for the output buffer callback. A static property,
+     * because PHP releases objects held only by global variables before it flushes
+     * the output buffer at the end of the request, while static properties stay.
      */
-    private static array $css_link_tags = [];
+    private static ?CssLoaderOrchestrator $preparedOrchestrator = null;
 
     /**
      * Whether the Composer autoloader loaded and provides the src/ classes.
@@ -168,43 +133,6 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Get CSS link tags for injection (legacy support for output buffer callback).
-     *
-     * @deprecated Use getOrchestrator()->getPendingCssLinks() instead
-     * @return array<string> Array of HTML link tags
-     */
-    public static function getCssLinkTags(): array
-    {
-        return self::$css_link_tags;
-    }
-
-    /**
-     * Legacy injection for backward compatibility with old output buffer callback.
-     *
-     * @internal
-     * @param string $buffer
-     * @return string
-     */
-    public static function legacyInjectCss(string $buffer): string
-    {
-        $css_tags = self::$css_link_tags;
-
-        if ($css_tags === [] || stripos($buffer, '</head>') === false) {
-            return $buffer;
-        }
-
-        // Build CSS injection string
-        $css_injection = "\n    <!-- Custom CSS Loader Plugin -->\n";
-        foreach ($css_tags as $tag) {
-            $css_injection .= "    " . $tag . "\n";
-        }
-        $css_injection .= "    <!-- /Custom CSS Loader Plugin -->\n";
-
-        // Inject before </head>
-        return str_ireplace('</head>', $css_injection . '</head>', $buffer);
-    }
-
-    /**
      * Bootstrap plugin - called when osTicket initializes.
      *
      * Note: During bootstrap(), the global $ost variable is not yet set.
@@ -214,165 +142,52 @@ class CustomCssLoaderPlugin extends Plugin
      */
     public function bootstrap(): void
     {
+        // osTicket calls this once per active instance on the same object. A disabled one
+        // returns early and leaves what an enabled one prepared.
         // Missing autoloader was already logged when this file was included
-        if (!self::isAutoloaderAvailable()) {
+        if (!self::isAutoloaderAvailable() || !$this->isCssLoadingEnabled()) {
             return;
         }
 
-        // Check if enabled (default to true if not set or without a config object)
-        $config = $this->getConfig();
-        $enabled = $config !== null ? $config->get('enabled') : null;
-        if ($enabled === null) {
-            $enabled = true; // Default value
-        }
-
-        // Skip injection if disabled
-        if (!$enabled) {
-            return;
-        }
-
-        // Initialize and use new orchestrator
-        $orchestrator = $this->getOrchestrator();
-        $orchestrator->setEnabled((bool) $enabled);
+        $orchestrator = $this->createOrchestrator();
         $orchestrator->prepare();
 
-        // Store in global for output buffer callback
-        $GLOBALS['__custom_css_loader_orchestrator'] = $orchestrator;
-
-        // Also populate legacy static array for backward compatibility
-        self::$css_link_tags = $orchestrator->getPendingCssLinks();
+        self::$preparedOrchestrator = $orchestrator;
     }
 
     /**
-     * Get or create the orchestrator.
+     * Inject the CSS links that bootstrap() prepared (called by the output buffer callback).
      *
-     * @return CssLoaderOrchestrator
+     * @param string $buffer The output buffer contents
+     * @return string The buffer with the links before </head>, unchanged if nothing was prepared
      */
-    public function getOrchestrator(): CssLoaderOrchestrator
+    public static function injectPreparedCss(string $buffer): string
     {
-        if ($this->orchestrator === null) {
-            $this->orchestrator = new CssLoaderOrchestrator(
-                $this->getContextDetector(),
-                $this->getDiscoveryService(),
-                $this->getRendererService(),
-                $this->getInjectionStrategy()
-            );
+        if (self::$preparedOrchestrator === null) {
+            return $buffer;
         }
 
-        return $this->orchestrator;
+        return self::$preparedOrchestrator->injectIntoBuffer($buffer);
     }
 
     /**
-     * Get or create the context detector.
+     * Use another context detector instead of the request-based one.
      *
-     * @return ContextDetectorInterface
-     */
-    public function getContextDetector(): ContextDetectorInterface
-    {
-        if ($this->contextDetector === null) {
-            // Use test detector if test context is set (legacy support)
-            if ($this->testContext !== null) {
-                $this->contextDetector = new TestContextDetector($this->testContext);
-            } else {
-                $this->contextDetector = new ProductionContextDetector();
-            }
-        }
-
-        return $this->contextDetector;
-    }
-
-    /**
-     * Get or create the discovery service.
-     *
-     * @return CssFileDiscoveryInterface
-     */
-    public function getDiscoveryService(): CssFileDiscoveryInterface
-    {
-        if ($this->discovery === null) {
-            $this->discovery = new FilesystemCssDiscovery(
-                $this->getCssDirectoryPath()
-            );
-        }
-
-        return $this->discovery;
-    }
-
-    /**
-     * Get or create the renderer service.
-     *
-     * @return CssRendererInterface
-     */
-    public function getRendererService(): CssRendererInterface
-    {
-        if ($this->renderer === null) {
-            $this->renderer = new HtmlCssRenderer(
-                $this->getCssDirectoryUrl()
-            );
-        }
-
-        return $this->renderer;
-    }
-
-    /**
-     * Get or create the injection strategy.
-     *
-     * @return InjectionStrategyInterface
-     */
-    public function getInjectionStrategy(): InjectionStrategyInterface
-    {
-        if ($this->injectionStrategy === null) {
-            $this->injectionStrategy = new OutputBufferInjectionStrategy();
-        }
-
-        return $this->injectionStrategy;
-    }
-
-    /**
-     * Set custom context detector (for testing).
-     *
-     * @param ContextDetectorInterface $detector
-     * @return void
+     * @internal Test seam, public so the tests can reach it
      */
     public function setContextDetector(ContextDetectorInterface $detector): void
     {
         $this->contextDetector = $detector;
-        $this->orchestrator = null; // Reset orchestrator to use new detector
     }
 
     /**
-     * Set custom discovery service (for testing).
+     * Use another discovery service; its base directory becomes the CSS directory.
      *
-     * @param CssFileDiscoveryInterface $discovery
-     * @return void
+     * @internal Test seam, public so the tests can reach it
      */
     public function setDiscoveryService(CssFileDiscoveryInterface $discovery): void
     {
         $this->discovery = $discovery;
-        $this->orchestrator = null; // Reset orchestrator to use new discovery
-    }
-
-    /**
-     * Set custom renderer (for testing).
-     *
-     * @param CssRendererInterface $renderer
-     * @return void
-     */
-    public function setRendererService(CssRendererInterface $renderer): void
-    {
-        $this->renderer = $renderer;
-        $this->orchestrator = null; // Reset orchestrator to use new renderer
-    }
-
-    /**
-     * Set custom injection strategy (for testing).
-     *
-     * @param InjectionStrategyInterface $strategy
-     * @return void
-     */
-    public function setInjectionStrategy(InjectionStrategyInterface $strategy): void
-    {
-        $this->injectionStrategy = $strategy;
-        $this->orchestrator = null; // Reset orchestrator to use new strategy
     }
 
     /**
@@ -385,8 +200,9 @@ class CustomCssLoaderPlugin extends Plugin
     public function enable(): bool
     {
         // Folder and demo files first: they need no instance, and there is no second chance
-        $this->ensureCssDirectory();
-        $this->copyDemoFilesIfEmpty();
+        if ($this->ensureCssDirectory()) {
+            $this->copyDemoFilesIfEmpty();
+        }
 
         // Single-instance plugin: create the instance right away
         if (!$this->isMultiInstance() && $this->getNumInstances() === 0) {
@@ -409,72 +225,15 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
-     * Create CSS directory if it doesn't exist.
-     *
-     * @return bool Success status
-     */
-    public function ensureCssDirectory(): bool
-    {
-        $css_dir = $this->getCssDirectoryPath();
-
-        if ($css_dir === '') {
-            return false;
-        }
-
-        if (!is_dir($css_dir)) {
-            if (!@mkdir($css_dir, 0755, true)) {
-                error_log('[Custom-CSS-Loader] Failed to create directory: ' . $css_dir);
-                return false;
-            }
-            error_log('[Custom-CSS-Loader] Created CSS directory: ' . $css_dir);
-        }
-
-        return true;
-    }
-
-    /**
-     * Copy demo files to CSS directory if it's empty.
-     */
-    public function copyDemoFilesIfEmpty(): void
-    {
-        $css_dir = $this->getCssDirectoryPath();
-        $demo_dir = __DIR__ . '/assets/demo';
-
-        if ($css_dir === '') {
-            return;
-        }
-
-        // Check if CSS directory is empty
-        $existing_files = glob($css_dir . '/*.css');
-        if ($existing_files !== false && $existing_files !== []) {
-            return; // Directory not empty, don't overwrite
-        }
-
-        // Demo files to copy
-        $demo_files = ['custom-staff.css', 'custom-client.css'];
-
-        foreach ($demo_files as $file) {
-            $source = $demo_dir . '/' . $file;
-            $target = $css_dir . '/' . $file;
-
-            if (file_exists($source) && !file_exists($target)) {
-                if (@copy($source, $target)) {
-                    error_log('[Custom-CSS-Loader] Copied demo file: ' . $file);
-                }
-            }
-        }
-    }
-
-    /**
      * Get the absolute path to the CSS directory.
      *
      * @return string CSS directory path
      */
     public function getCssDirectoryPath(): string
     {
-        // Test mode: use test directory
-        if ($this->testCssDirectory !== null) {
-            return $this->testCssDirectory;
+        // Set only when the autoloader works; enable() also runs without it
+        if ($this->discovery !== null) {
+            return $this->discovery->getBaseDirectory();
         }
 
         return self::resolveCssDirectoryPath(
@@ -508,164 +267,101 @@ class CustomCssLoaderPlugin extends Plugin
     }
 
     /**
+     * Clear the prepared orchestrator.
+     *
+     * @internal Test seam, public so the tests can reach it
+     * @return void
+     */
+    public static function clearStaticState(): void
+    {
+        self::$preparedOrchestrator = null;
+    }
+
+    /**
+     * The "enabled" setting; true when it is not set or there is no config object.
+     */
+    private function isCssLoadingEnabled(): bool
+    {
+        $config = $this->getConfig();
+        $enabled = $config !== null ? $config->get('enabled') : null;
+
+        return $enabled === null || (bool) $enabled;
+    }
+
+    private function createOrchestrator(): CssLoaderOrchestrator
+    {
+        return new CssLoaderOrchestrator(
+            $this->contextDetector ?? new ProductionContextDetector(),
+            $this->discovery ?? new FilesystemCssDiscovery($this->getCssDirectoryPath()),
+            new HtmlCssRenderer($this->getCssDirectoryUrl()),
+            new OutputBufferInjectionStrategy()
+        );
+    }
+
+    /**
+     * Create CSS directory if it doesn't exist.
+     *
+     * @return bool Success status
+     */
+    private function ensureCssDirectory(): bool
+    {
+        $css_dir = $this->getCssDirectoryPath();
+
+        if ($css_dir === '') {
+            return false;
+        }
+
+        if (!is_dir($css_dir)) {
+            if (!@mkdir($css_dir, 0755, true)) {
+                error_log('[Custom-CSS-Loader] Failed to create directory: ' . $css_dir);
+                return false;
+            }
+            error_log('[Custom-CSS-Loader] Created CSS directory: ' . $css_dir);
+        }
+
+        return true;
+    }
+
+    /**
+     * Copy demo files to CSS directory if it's empty. The directory must exist.
+     */
+    private function copyDemoFilesIfEmpty(): void
+    {
+        $css_dir = $this->getCssDirectoryPath();
+        $demo_dir = __DIR__ . '/assets/demo';
+
+        // Check if CSS directory is empty
+        $existing_files = glob($css_dir . '/*.css');
+        if ($existing_files !== false && $existing_files !== []) {
+            return; // Directory not empty, don't overwrite
+        }
+
+        // Demo files to copy
+        $demo_files = ['custom-staff.css', 'custom-client.css'];
+
+        foreach ($demo_files as $file) {
+            $source = $demo_dir . '/' . $file;
+            $target = $css_dir . '/' . $file;
+
+            // The target check only guards against a file appearing since the glob() above
+            if (file_exists($source) && !file_exists($target)) {
+                if (@copy($source, $target)) {
+                    error_log('[Custom-CSS-Loader] Copied demo file: ' . $file);
+                }
+            }
+        }
+    }
+
+    /**
      * Get the URL path to the CSS directory.
      *
      * @return string CSS directory URL
      */
-    public function getCssDirectoryUrl(): string
+    private function getCssDirectoryUrl(): string
     {
         if (defined('ROOT_PATH')) {
             return ROOT_PATH . self::CSS_DIR;
         }
         return '/' . self::CSS_DIR;
-    }
-
-    /**
-     * Discover CSS files in the CSS directory.
-     *
-     * @return array{staff: array<array{path: string, filename: string, mtime: int}>, client: array<array{path: string, filename: string, mtime: int}>}
-     */
-    public function discoverCssFiles(): array
-    {
-        $discovery = $this->getDiscoveryService();
-        $files = $discovery->discoverFiles();
-
-        // Convert CssFileInfo objects to arrays for backward compatibility
-        return [
-            'staff' => array_map(
-                fn(CssFileInfo $f): array => $f->toArray(),
-                $files['staff']
-            ),
-            'client' => array_map(
-                fn(CssFileInfo $f): array => $f->toArray(),
-                $files['client']
-            ),
-        ];
-    }
-
-    /**
-     * Check if current context is Staff Control Panel.
-     *
-     * @return bool
-     */
-    public function isStaffContext(): bool
-    {
-        return $this->getContextDetector()->isStaff();
-    }
-
-    /**
-     * Check if current context is Client Portal.
-     *
-     * @return bool
-     */
-    public function isClientContext(): bool
-    {
-        return $this->getContextDetector()->isClient();
-    }
-
-    /**
-     * Get current target context.
-     *
-     * @return string|null 'staff', 'client', or null
-     */
-    public function getTargetContext(): ?string
-    {
-        return $this->getContextDetector()->detect();
-    }
-
-    /**
-     * Build HTML link tag for a CSS file.
-     *
-     * @param array{path: string, filename: string, mtime: int} $file_info File information from discoverCssFiles()
-     * @return string HTML link tag
-     */
-    public function buildLinkTag(array $file_info): string
-    {
-        $cssFileInfo = CssFileInfo::fromArray($file_info);
-        return $this->getRendererService()->render($cssFileInfo);
-    }
-
-    /**
-     * Inject CSS files into the page via $ost->addExtraHeader().
-     *
-     * @param object $ost osTicket main object (or MockOsTicket for tests)
-     */
-    public function injectCssFiles(object $ost): void
-    {
-        // Check if plugin is enabled (default to true if not set or without a config object)
-        $config = $this->getConfig();
-        $enabled = $config !== null ? $config->get('enabled') : null;
-        if ($enabled === null) {
-            $enabled = true;
-        }
-        if (!$enabled) {
-            return;
-        }
-
-        // Check if $ost supports addExtraHeader
-        if (!method_exists($ost, 'addExtraHeader')) {
-            error_log('[Custom-CSS-Loader] No $ost object or addExtraHeader method not available');
-            return;
-        }
-
-        // Get current context
-        $context = $this->getTargetContext();
-        if ($context === null) {
-            error_log('[Custom-CSS-Loader] No context detected (not staff and not client)');
-            return;
-        }
-
-        // Discover and inject CSS files
-        $files = $this->discoverCssFiles();
-        $target_files = $files[$context] ?? [];
-
-        error_log('[Custom-CSS-Loader] Context: ' . $context . ', Found ' . count($target_files) . ' CSS files');
-
-        foreach ($target_files as $file_info) {
-            $link_tag = $this->buildLinkTag($file_info);
-            $ost->addExtraHeader($link_tag);
-            error_log('[Custom-CSS-Loader] Injected: ' . $file_info['filename']);
-        }
-    }
-
-    // ========== Legacy Test Helper Methods ==========
-
-    /**
-     * Set test CSS directory (for unit tests).
-     *
-     * @deprecated Use setDiscoveryService() with FilesystemCssDiscovery instead
-     * @param string $path
-     */
-    public function setTestCssDirectory(string $path): void
-    {
-        $this->testCssDirectory = $path;
-        // Reset discovery to use new path
-        $this->discovery = new FilesystemCssDiscovery($path);
-        $this->orchestrator = null;
-    }
-
-    /**
-     * Set test context (for unit tests).
-     *
-     * @deprecated Use setContextDetector() with TestContextDetector instead
-     * @param string|null $context 'staff', 'client', or null
-     */
-    public function setTestContext(?string $context): void
-    {
-        $this->testContext = $context;
-        // Reset context detector
-        $this->contextDetector = new TestContextDetector($context);
-        $this->orchestrator = null;
-    }
-
-    /**
-     * Clear static state (for testing).
-     *
-     * @return void
-     */
-    public static function clearStaticState(): void
-    {
-        self::$css_link_tags = [];
-        $GLOBALS['__custom_css_loader_orchestrator'] = null;
     }
 }

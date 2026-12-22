@@ -20,13 +20,31 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-version }}
-          coverage: none
+          # Coverage is measured in the 8.3 run only; the other runs need no driver
+          coverage: ${{ matrix.php-version == '8.3' && 'pcov' || 'none' }}
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
 
       - name: Run tests
+        if: matrix.php-version != '8.3'
         run: composer test
+
+      # PCOV watches only src/ by default; the plugin class and config.php are in the root.
+      # Tests in a child process (autoloader guard, filesystem layout) do not count.
+      # Calls PHPUnit directly for the -d options: keep in step with the "test" script.
+      - name: Run tests with coverage
+        if: matrix.php-version == '8.3'
+        run: |
+          php -d pcov.directory=. -d 'pcov.exclude=~/(vendor|tests)/~' \
+            vendor/bin/phpunit --coverage-text=coverage.txt
+          cat coverage.txt
+          {
+            echo '## Code coverage (PHP 8.3)'
+            echo '```'
+            cat coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # PHPUnit needs PHP 8.1, so the unsupported-version path has its own smoke test
       - name: Plugin stays inactive on PHP 8.0

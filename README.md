@@ -91,12 +91,15 @@ custom-css-loader/
 ├── plugin.php                  # Plugin metadata
 ├── class.CustomCssLoaderPlugin.php  # Main plugin class
 ├── config.php                  # Plugin configuration
+├── src/                        # Context, discovery, rendering and injection
 ├── assets/demo/                # Demo CSS files
 │   ├── custom-staff.css
 │   └── custom-client.css
 └── tests/                      # PHPUnit tests
     ├── bootstrap.php
+    ├── Doubles/
     ├── Mocks/
+    ├── Support/
     └── Unit/
 ```
 
@@ -106,7 +109,7 @@ custom-css-loader/
 2. Scans `assets/custom/css/` for `.css` files
 3. Categorizes files by filename pattern (`staff` or `client`)
 4. Detects current context (Staff Panel or Client Portal)
-5. Injects matching CSS files via `$ost->addExtraHeader()`
+5. Injects matching CSS files before `</head>` through an output buffer
 6. Adds `?v=<filemtime>` for cache-busting
 
 ## License

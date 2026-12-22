@@ -14,6 +14,12 @@ namespace CustomCssLoader\Discovery;
  */
 class CssFileInfo
 {
+    /**
+     * Allowed filenames: letters, digits, hyphens and underscores, starting with a
+     * letter or digit, ending in .css. Keeps quotes, paths and markup out of the link tags.
+     */
+    private const FILENAME_PATTERN = '/^[a-zA-Z0-9][a-zA-Z0-9_-]*\.css$/D';
+
     public function __construct(
         public readonly string $path,
         public readonly string $filename,
@@ -44,31 +50,13 @@ class CssFileInfo
     }
 
     /**
-     * Create a CssFileInfo from an array (legacy compatibility).
+     * Check a filename against the allowlist that discovery and rendering share.
      *
-     * @param array{path: string, filename: string, mtime: int} $data
-     * @return self
+     * @param string $filename Filename to validate
+     * @return bool True if valid, false otherwise
      */
-    public static function fromArray(array $data): self
+    public static function isValidFilename(string $filename): bool
     {
-        return new self(
-            path: $data['path'],
-            filename: $data['filename'],
-            mtime: $data['mtime']
-        );
-    }
-
-    /**
-     * Convert to array (legacy compatibility).
-     *
-     * @return array{path: string, filename: string, mtime: int}
-     */
-    public function toArray(): array
-    {
-        return [
-            'path' => $this->path,
-            'filename' => $this->filename,
-            'mtime' => $this->mtime,
-        ];
+        return preg_match(self::FILENAME_PATTERN, $filename) === 1;
     }
 }

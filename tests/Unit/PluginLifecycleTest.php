@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Tests\Unit;
 
-use CustomCssLoader\Tests\Mocks\MockOsTicket;
-use CustomCssLoaderConfig;
+use CustomCssLoader\Tests\Doubles\TestContextDetector;
+use CustomCssLoader\CssLoaderOrchestrator;
+use CustomCssLoader\Discovery\FilesystemCssDiscovery;
+use CustomCssLoader\Injection\InjectionStrategyInterface;
+use CustomCssLoader\Rendering\HtmlCssRenderer;
 use CustomCssLoaderPlugin;
 use CustomCssLoader\Tests\Support\PluginProcess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -38,8 +42,8 @@ class PluginLifecycleTest extends TestCase
         ini_set('error_log', $this->errorLog);
 
         $this->plugin = new CustomCssLoaderPlugin();
-        $this->plugin->setTestCssDirectory($this->cssDir);
-        $this->plugin->setTestContext('staff');
+        $this->plugin->setDiscoveryService(new FilesystemCssDiscovery($this->cssDir));
+        $this->plugin->setContextDetector(new TestContextDetector('staff'));
 
         CustomCssLoaderPlugin::clearStaticState();
     }
@@ -62,17 +66,126 @@ class PluginLifecycleTest extends TestCase
 
         $this->plugin->bootstrap();
 
-        $links = CustomCssLoaderPlugin::getCssLinkTags();
-        $this->assertCount(1, $links);
-        $this->assertStringContainsString('my-staff.css', $links[0]);
+        $page = custom_css_loader_ob_callback('<html><head></head><body></body></html>');
+        $this->assertSame(1, substr_count($page, '<link rel="stylesheet"'));
+        $this->assertStringContainsString('my-staff.css', $page);
+    }
+
+    /**
+     * @return array<string, array{mixed, bool}> stored value of "enabled", CSS injected
+     */
+    public static function enabledValues(): array
+    {
+        return [
+            'not stored yet' => [null, true],
+            'true' => [true, true],
+            'stored as 1' => [1, true],
+            'stored as "1"' => ['1', true],
+            'false' => [false, false],
+            'stored as 0' => [0, false],
+            'stored as "0"' => ['0', false],
+            'stored as empty string' => ['', false],
+        ];
     }
 
     #[Test]
-    public function configFormOffersOnlyTheEnableSwitch(): void
+    #[DataProvider('enabledValues')]
+    public function theEnabledSettingDecidesWhetherCssIsInjected(mixed $stored, bool $injected): void
     {
-        $options = (new CustomCssLoaderConfig())->getOptions();
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->getConfig()?->set('enabled', $stored);
 
-        $this->assertSame(['enabled'], array_keys($options));
+        $this->plugin->bootstrap();
+
+        $page = custom_css_loader_ob_callback('<html><head></head><body></body></html>');
+        $this->assertSame($injected, str_contains($page, 'my-staff.css'));
+    }
+
+    /**
+     * @return array<string, array{bool, bool}> "enabled" of the first and second instance
+     */
+    public static function twoInstances(): array
+    {
+        return [
+            'enabled, then disabled' => [true, false],
+            'disabled, then enabled' => [false, true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('twoInstances')]
+    public function oneEnabledInstanceIsEnoughWhateverTheOrder(bool $first, bool $second): void
+    {
+        // osTicket calls bootstrap() on the same object once per active instance. Installations
+        // from before the single-instance limit can have more than one.
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+
+        foreach ([$first, $second] as $enabled) {
+            $this->plugin->getConfig()?->set('enabled', $enabled);
+            $this->plugin->bootstrap();
+        }
+
+        $page = custom_css_loader_ob_callback('<html><head></head><body></body></html>');
+        $this->assertSame(1, substr_count($page, 'my-staff.css'));
+    }
+
+    #[Test]
+    public function theBufferCallbackKeepsThePageWhenInjectionThrows(): void
+    {
+        $strategy = new class () implements InjectionStrategyInterface {
+            public function inject(string $buffer, array $cssLinks): string
+            {
+                throw new \RuntimeException('injection broke');
+            }
+        };
+        $orchestrator = new CssLoaderOrchestrator(
+            new TestContextDetector('staff'),
+            new FilesystemCssDiscovery($this->cssDir),
+            new HtmlCssRenderer('/assets/custom/css'),
+            $strategy
+        );
+        // The plugin always injects with its own strategy, so put the orchestrator in place
+        (new \ReflectionProperty(CustomCssLoaderPlugin::class, 'preparedOrchestrator'))
+            ->setValue(null, $orchestrator);
+
+        $page = '<html><head></head><body></body></html>';
+
+        $this->assertSame($page, custom_css_loader_ob_callback($page));
+        $this->assertStringContainsString(
+            'Output buffer callback failed: injection broke',
+            (string) @file_get_contents($this->errorLog)
+        );
+    }
+
+    #[Test]
+    public function enableTouchesNoFilesWhenTheCssDirectoryIsUnknown(): void
+    {
+        $this->plugin->setDiscoveryService(new FilesystemCssDiscovery(''));
+
+        error_clear_last();
+
+        $this->assertTrue($this->plugin->enable());
+
+        $this->assertSame(1, $this->plugin->getNumInstances());
+        // A silenced mkdir() or copy() would still show up here
+        $this->assertNull(error_get_last());
+        // Without the guard this would mkdir('') and copy the demo files to /
+        $this->assertFileDoesNotExist($this->errorLog);
+    }
+
+    #[Test]
+    public function bootstrapInAnUnknownContextInjectsNothing(): void
+    {
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
+        $this->plugin->setContextDetector(new TestContextDetector(null));
+
+        $this->plugin->bootstrap();
+
+        $page = '<html><head></head><body></body></html>';
+        $this->assertSame($page, custom_css_loader_ob_callback($page));
     }
 
     #[Test]
@@ -85,19 +198,6 @@ class PluginLifecycleTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->cssDir);
         $this->assertSame([], $errors);
         $this->assertFileDoesNotExist($this->errorLog);
-    }
-
-    #[Test]
-    public function injectCssFilesWithoutConfigObjectUsesTheDefaults(): void
-    {
-        mkdir($this->cssDir, 0755, true);
-        file_put_contents($this->cssDir . '/my-staff.css', 'body {}');
-        $this->plugin->setConfig(null);
-        $ost = new MockOsTicket();
-
-        $this->plugin->injectCssFiles($ost);
-
-        $this->assertCount(1, $ost->getExtraHeaders());
     }
 
     #[Test]
@@ -114,6 +214,59 @@ class PluginLifecycleTest extends TestCase
         $this->assertSame(1, $this->plugin->getNumInstances());
         $this->assertFileExists($this->cssDir . '/custom-staff.css');
         $this->assertFileExists($this->cssDir . '/custom-client.css');
+    }
+
+    #[Test]
+    public function enableKeepsExistingCssFilesAndAddsNoDemoFiles(): void
+    {
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/my-staff.css', 'body { color: red; }');
+
+        $this->assertTrue($this->plugin->enable());
+
+        $this->assertSame('body { color: red; }', file_get_contents($this->cssDir . '/my-staff.css'));
+        $this->assertFileDoesNotExist($this->cssDir . '/custom-staff.css');
+        $this->assertFileDoesNotExist($this->cssDir . '/custom-client.css');
+    }
+
+    #[Test]
+    public function enableAddsTheDemoFilesNextToOtherFiles(): void
+    {
+        // Not a .css file yet, so the folder counts as empty
+        mkdir($this->cssDir, 0755, true);
+        file_put_contents($this->cssDir . '/notes.txt', 'mine');
+
+        $this->plugin->enable();
+
+        $this->assertSame('mine', file_get_contents($this->cssDir . '/notes.txt'));
+        $this->assertFileExists($this->cssDir . '/custom-staff.css');
+    }
+
+    #[Test]
+    public function enableStillCreatesTheInstanceWhenTheDirectoryCannotBeCreated(): void
+    {
+        // A file where the assets/ folder should be makes mkdir() fail
+        file_put_contents($this->baseDir . '/assets', 'not a folder');
+
+        $this->assertTrue($this->plugin->enable());
+
+        $this->assertSame(1, $this->plugin->getNumInstances());
+        $this->assertDirectoryDoesNotExist($this->cssDir);
+        $this->assertStringContainsString(
+            'Failed to create directory: ' . $this->cssDir,
+            (string) @file_get_contents($this->errorLog)
+        );
+    }
+
+    #[Test]
+    public function enableLogsTheCreatedDirectoryAndDemoFiles(): void
+    {
+        $this->plugin->enable();
+
+        $log = (string) @file_get_contents($this->errorLog);
+        $this->assertStringContainsString('Created CSS directory: ' . $this->cssDir, $log);
+        $this->assertStringContainsString('Copied demo file: custom-staff.css', $log);
+        $this->assertStringContainsString('Copied demo file: custom-client.css', $log);
     }
 
     #[Test]

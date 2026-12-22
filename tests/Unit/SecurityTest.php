@@ -65,10 +65,8 @@ class SecurityTest extends TestCase
     #[DataProvider('validFilenamesProvider')]
     public function acceptsValidFilenames(string $filename): void
     {
-        $discovery = new FilesystemCssDiscovery($this->testDir);
-
         $this->assertTrue(
-            $discovery->isValidFilename($filename),
+            CssFileInfo::isValidFilename($filename),
             "Filename '$filename' should be valid"
         );
     }
@@ -93,10 +91,8 @@ class SecurityTest extends TestCase
     #[DataProvider('invalidFilenamesProvider')]
     public function rejectsInvalidFilenames(string $filename): void
     {
-        $discovery = new FilesystemCssDiscovery($this->testDir);
-
         $this->assertFalse(
-            $discovery->isValidFilename($filename),
+            CssFileInfo::isValidFilename($filename),
             "Filename '$filename' should be rejected"
         );
     }
@@ -117,6 +113,7 @@ class SecurityTest extends TestCase
             'starts with underscore' => ['_staff.css'],
             'starts with dot' => ['.staff.css'],
             'double extension' => ['staff.css.php'],
+            'trailing newline' => ["staff.css\n"],
             'uppercase extension' => ['staff.CSS'],
             'no extension' => ['staff'],
             'wrong extension' => ['staff.js'],
@@ -126,18 +123,37 @@ class SecurityTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('invalidFilenamesProvider')]
+    public function rendererRejectsEveryInvalidFilename(string $filename): void
+    {
+        $renderer = new HtmlCssRenderer('/assets/custom/css');
+
+        $this->assertSame('', $renderer->render(new CssFileInfo('/path/to/x.css', $filename, 1)));
+    }
+
+    #[Test]
     public function discoverySkipsInvalidFilenames(): void
     {
         // Create valid file
         $this->createTestFile('valid-staff.css');
 
-        // Create files with potentially problematic names (as files on disk)
-        // Note: Some invalid names can't be created on filesystem
+        // glob() skips dot files, the other two reach the allowlist check
         $this->createTestFile('.hidden-staff.css');
+        $this->createTestFile('bad staff.css');
+        $this->createTestFile('-staff.css');
 
-        $discovery = new FilesystemCssDiscovery($this->testDir);
-        $files = $discovery->discoverFiles();
+        $errorLog = $this->testDir . '/error.log';
+        $previousErrorLog = (string) ini_get('error_log');
+        ini_set('error_log', $errorLog);
+        try {
+            $files = (new FilesystemCssDiscovery($this->testDir))->discoverFiles();
+        } finally {
+            ini_set('error_log', $previousErrorLog);
+        }
 
+        $log = (string) @file_get_contents($errorLog);
+        $this->assertStringContainsString('Security: Invalid filename blocked: bad staff.css', $log);
+        $this->assertStringContainsString('Security: Invalid filename blocked: -staff.css', $log);
         // Only valid file should be discovered
         $this->assertCount(1, $files['staff']);
         $this->assertEquals('valid-staff.css', $files['staff'][0]->filename);

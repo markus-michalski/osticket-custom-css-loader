@@ -5,6 +5,7 @@ composer.lock
 # PHPUnit
 /.phpunit.cache/
 /coverage/
+/coverage.txt
 .phpunit.result.cache
 
 # IDE

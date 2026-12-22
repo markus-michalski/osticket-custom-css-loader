@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace CustomCssLoader\Tests\Unit;
 
+use CustomCssLoader\Discovery\CssFileInfo;
 use CustomCssLoader\Discovery\FilesystemCssDiscovery;
-use CustomCssLoaderPlugin;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 class CssFileDiscoveryTest extends TestCase
 {
     private string $testDir;
-    private CustomCssLoaderPlugin $plugin;
+    private FilesystemCssDiscovery $discovery;
 
     protected function setUp(): void
     {
@@ -25,20 +25,13 @@ class CssFileDiscoveryTest extends TestCase
         $this->testDir = sys_get_temp_dir() . '/osticket-css-loader-test-' . uniqid();
         mkdir($this->testDir, 0755, true);
 
-        $this->plugin = new CustomCssLoaderPlugin();
-        $this->plugin->setTestCssDirectory($this->testDir);
-
-        // Clear static state before each test
-        CustomCssLoaderPlugin::clearStaticState();
+        $this->discovery = new FilesystemCssDiscovery($this->testDir);
     }
 
     protected function tearDown(): void
     {
         // Clean up test directory
         $this->removeDirectory($this->testDir);
-
-        // Clear static state after each test
-        CustomCssLoaderPlugin::clearStaticState();
 
         parent::tearDown();
     }
@@ -62,13 +55,22 @@ class CssFileDiscoveryTest extends TestCase
         file_put_contents($this->testDir . '/' . $filename, $content);
     }
 
+    /**
+     * @param CssFileInfo[] $files
+     * @return string[]
+     */
+    private function filenames(array $files): array
+    {
+        return array_map(static fn(CssFileInfo $file): string => $file->filename, $files);
+    }
+
     #[Test]
     public function discoversCssFilesInDirectory(): void
     {
         $this->createTestFile('test-staff.css');
         $this->createTestFile('test-client.css');
 
-        $files = $this->plugin->discoverCssFiles();
+        $files = $this->discovery->discoverFiles();
 
         $this->assertCount(1, $files['staff']);
         $this->assertCount(1, $files['client']);
@@ -81,26 +83,23 @@ class CssFileDiscoveryTest extends TestCase
         $this->createTestFile('portal-client-custom.css');
         $this->createTestFile('another-staff.css');
 
-        $files = $this->plugin->discoverCssFiles();
+        $files = $this->discovery->discoverFiles();
 
         $this->assertCount(2, $files['staff']);
         $this->assertCount(1, $files['client']);
 
         // Verify filenames
-        $staffFilenames = array_column($files['staff'], 'filename');
+        $staffFilenames = $this->filenames($files['staff']);
         $this->assertContains('admin-staff-theme.css', $staffFilenames);
         $this->assertContains('another-staff.css', $staffFilenames);
 
-        $clientFilenames = array_column($files['client'], 'filename');
-        $this->assertContains('portal-client-custom.css', $clientFilenames);
+        $this->assertContains('portal-client-custom.css', $this->filenames($files['client']));
     }
 
     #[Test]
     public function returnsEmptyArrayForNonexistentDirectory(): void
     {
-        $this->plugin->setTestCssDirectory('/nonexistent/path');
-
-        $files = $this->plugin->discoverCssFiles();
+        $files = (new FilesystemCssDiscovery('/nonexistent/path'))->discoverFiles();
 
         $this->assertEmpty($files['staff']);
         $this->assertEmpty($files['client']);
@@ -113,7 +112,7 @@ class CssFileDiscoveryTest extends TestCase
         $this->createTestFile('theme.css');
         $this->createTestFile('staff-overrides.css');
 
-        $files = $this->plugin->discoverCssFiles();
+        $files = $this->discovery->discoverFiles();
 
         // Only staff-overrides.css should be found
         $this->assertCount(1, $files['staff']);
@@ -128,10 +127,21 @@ class CssFileDiscoveryTest extends TestCase
         $this->createTestFile('CLIENT-uppercase.css');
         $this->createTestFile('Client-mixed.css');
 
-        $files = $this->plugin->discoverCssFiles();
+        $files = $this->discovery->discoverFiles();
 
         $this->assertCount(2, $files['staff']);
         $this->assertCount(2, $files['client']);
+    }
+
+    #[Test]
+    public function aFileNamedForBothContextsLoadsInTheStaffPanelOnly(): void
+    {
+        $this->createTestFile('staff-and-client.css');
+
+        $files = $this->discovery->discoverFiles();
+
+        $this->assertSame(['staff-and-client.css'], $this->filenames($files['staff']));
+        $this->assertSame([], $files['client']);
     }
 
     #[Test]
@@ -141,7 +151,7 @@ class CssFileDiscoveryTest extends TestCase
         $this->createTestFile('staff-notes.txt');
         $this->createTestFile('client-readme.md');
 
-        $files = $this->plugin->discoverCssFiles();
+        $files = $this->discovery->discoverFiles();
 
         $this->assertCount(1, $files['staff']);
         $this->assertEmpty($files['client']);
@@ -152,11 +162,9 @@ class CssFileDiscoveryTest extends TestCase
     {
         $this->createTestFile('test-staff.css');
 
-        $files = $this->plugin->discoverCssFiles();
+        $files = $this->discovery->discoverFiles();
 
-        $this->assertArrayHasKey('mtime', $files['staff'][0]);
-        $this->assertIsInt($files['staff'][0]['mtime']);
-        $this->assertGreaterThan(0, $files['staff'][0]['mtime']);
+        $this->assertGreaterThan(0, $files['staff'][0]->mtime);
     }
 
     #[Test]
@@ -164,20 +172,31 @@ class CssFileDiscoveryTest extends TestCase
     {
         $this->createTestFile('test-staff.css');
 
-        $files = $this->plugin->discoverCssFiles();
+        $files = $this->discovery->discoverFiles();
 
-        $this->assertArrayHasKey('path', $files['staff'][0]);
-        $this->assertStringEndsWith('test-staff.css', $files['staff'][0]['path']);
+        $this->assertStringEndsWith('test-staff.css', $files['staff'][0]->path);
     }
 
     #[Test]
     public function handlesEmptyDirectory(): void
     {
         // testDir is empty by default
-        $files = $this->plugin->discoverCssFiles();
+        $files = $this->discovery->discoverFiles();
 
         $this->assertEmpty($files['staff']);
         $this->assertEmpty($files['client']);
+    }
+
+    #[Test]
+    public function mtimeChangesWhenTheFileIsUpdated(): void
+    {
+        $this->createTestFile('test-staff.css');
+        $mtime1 = $this->discovery->discoverFiles()['staff'][0]->mtime;
+
+        touch($this->testDir . '/test-staff.css', $mtime1 + 10);
+        clearstatcache();
+
+        $this->assertSame($mtime1 + 10, $this->discovery->discoverFiles()['staff'][0]->mtime);
     }
 
     #[Test]

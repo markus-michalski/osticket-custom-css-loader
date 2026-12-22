@@ -35,6 +35,9 @@
         "test:coverage": "phpunit --coverage-html coverage",
         "analyse": "phpstan analyse src tests --level=max"
     },
+    "scripts-descriptions": {
+        "test": "Run PHPUnit. The PHP 8.3 CI job calls PHPUnit directly for coverage, keep both in step"
+    },
     "config": {
         "platform-check": false,
         "sort-packages": true

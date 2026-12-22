@@ -52,17 +52,34 @@ class PluginFilesystemLayoutTest extends TestCase
         file_put_contents($this->rootDir . 'assets/custom/css/my-staff.css', 'body {}');
 
         $result = $this->runPlugin(true, <<<'PHP'
-            $plugin->setTestContext('staff');
+            $plugin->setContextDetector(new CustomCssLoader\Tests\Doubles\TestContextDetector('staff'));
             $plugin->bootstrap();
             echo json_encode([
                 'directory' => $plugin->getCssDirectoryPath(),
-                'links' => CustomCssLoaderPlugin::getCssLinkTags(),
+                'page' => custom_css_loader_ob_callback('<html><head></head></html>'),
             ]);
             PHP);
 
         self::assertSame($this->rootDir . 'assets/custom/css', $result['directory']);
-        self::assertCount(1, $result['links']);
-        self::assertStringContainsString('href="/support/assets/custom/css/my-staff.css?v=', $result['links'][0]);
+        self::assertIsString($result['page']);
+        self::assertSame(1, substr_count($result['page'], '<link rel="stylesheet"'));
+        self::assertStringContainsString('href="/support/assets/custom/css/my-staff.css?v=', $result['page']);
+    }
+
+    #[Test]
+    public function withoutAnInjectedDetectorTheScriptNameDecidesTheContext(): void
+    {
+        mkdir($this->rootDir . 'assets/custom/css', 0755, true);
+        file_put_contents($this->rootDir . 'assets/custom/css/my-staff.css', 'body {}');
+
+        $result = $this->runPlugin(true, <<<'PHP'
+            $_SERVER['SCRIPT_NAME'] = '/support/scp/index.php';
+            $plugin->bootstrap();
+            echo json_encode(['page' => custom_css_loader_ob_callback('<html><head></head></html>')]);
+            PHP);
+
+        self::assertIsString($result['page']);
+        self::assertStringContainsString('my-staff.css', $result['page']);
     }
 
     #[Test]

@@ -7,9 +7,8 @@ namespace CustomCssLoader\Injection;
 /**
  * Interface for CSS injection strategies.
  *
- * Different injection strategies for different osTicket contexts:
- * - Output Buffer: Injects before </head> via ob_start callback
- * - osTicket Header: Uses $ost->addExtraHeader()
+ * The plugin injects through the output buffer callback that it starts when its
+ * file is included (OutputBufferInjectionStrategy).
  *
  * @author Markus Michalski
  * @license GPL-2.0-or-later
@@ -19,9 +18,9 @@ interface InjectionStrategyInterface
     /**
      * Inject CSS link tags into the buffer/output.
      *
-     * @param string $buffer The current output buffer (for output buffer strategy)
+     * @param string $buffer The current output buffer
      * @param string[] $cssLinks Array of HTML link tags to inject
-     * @return string Modified buffer (or original for header strategy)
+     * @return string Modified buffer
      */
     public function inject(string $buffer, array $cssLinks): string;
 }

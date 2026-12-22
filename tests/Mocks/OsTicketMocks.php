@@ -8,8 +8,20 @@ namespace CustomCssLoader\Tests\Mocks;
  * Mock osTicket Classes for Testing
  *
  * These mocks allow testing the Custom CSS Loader plugin without requiring
- * a full osTicket installation.
+ * a full osTicket installation. Signatures follow osTicket 1.17.9 / 1.18.5
+ * (include/class.plugin.php, include/class.config.php, include/class.forms.php).
  */
+
+/**
+ * Mock PluginInstance (osTicket: a database model of one configured instance)
+ */
+class PluginInstance
+{
+}
+
+if (!class_exists('PluginInstance', false)) {
+    class_alias(PluginInstance::class, 'PluginInstance');
+}
 
 /**
  * Mock Plugin base class
@@ -35,12 +47,17 @@ class Plugin
 
     /**
      * osTicket returns null when the plugin has no config class.
+     *
+     * @param array<string, mixed> $defaults
      */
-    public function getConfig(): ?PluginConfig
+    public function getConfig(?\PluginInstance $instance = null, $defaults = []): ?PluginConfig
     {
         return $this->config;
     }
 
+    /**
+     * Test helper: replace the config object, null = plugin without config.
+     */
     public function setConfig(?PluginConfig $config): void
     {
         $this->config = $config;
@@ -62,7 +79,9 @@ class Plugin
     }
 
     /**
-     * @param array<string, string>|null $errors null lets addInstance() succeed
+     * Test helper: let addInstance() fail with these errors, null = it succeeds.
+     *
+     * @param array<string, string>|null $errors
      */
     public function failAddInstance(?array $errors): void
     {
@@ -74,7 +93,7 @@ class Plugin
      * @param array<string, string> $errors
      * @return bool osTicket returns the instance or false
      */
-    public function addInstance(array $vars, array &$errors): bool
+    public function addInstance($vars, &$errors): bool
     {
         if ($this->addInstanceErrors !== null) {
             $errors = $this->addInstanceErrors;
@@ -93,7 +112,7 @@ class Plugin
     /**
      * @param array<string, string> $errors
      */
-    public function upgrade(array &$errors = []): bool
+    public function upgrade(&$errors = []): bool
     {
         return $this->pre_upgrade($errors) !== false;
     }
@@ -101,7 +120,7 @@ class Plugin
     /**
      * @param array<string, string> $errors
      */
-    public function pre_upgrade(array &$errors): bool
+    public function pre_upgrade(&$errors): bool
     {
         return true;
     }
@@ -118,7 +137,7 @@ if (!class_exists('Plugin', false)) {
 }
 
 /**
- * Mock PluginConfig class
+ * Mock PluginConfig class (osTicket: Config backed by the config table)
  */
 class PluginConfig
 {
@@ -130,38 +149,45 @@ class PluginConfig
     /** @var array<string> keys written through set() */
     private array $writes = [];
 
-    public function get(string $key): mixed
+    /** Namespace the settings are stored under, null for a new instance */
+    public mixed $namespace;
+
+    /**
+     * @param array<string, mixed> $defaults
+     */
+    public function __construct(mixed $namespace = null, array $defaults = [])
     {
-        return $this->config[$key] ?? null;
+        $this->namespace = $namespace;
+        $this->config = $defaults + $this->config;
     }
 
-    public function set(string $key, mixed $value): void
+    /**
+     * @param string $key
+     * @param mixed $default
+     */
+    public function get($key, $default = null): mixed
+    {
+        return $this->config[$key] ?? $default;
+    }
+
+    /**
+     * @param string $key
+     * @param mixed $value
+     */
+    public function set($key, $value): void
     {
         $this->config[$key] = $value;
         $this->writes[] = $key;
     }
 
     /**
+     * Test helper: keys written through set().
+     *
      * @return array<string>
      */
     public function getWrites(): array
     {
         return $this->writes;
-    }
-
-    public function getForm(): MockForm
-    {
-        return new MockForm();
-    }
-
-    /**
-     * @param array<string, mixed> $config
-     * @param array<string> $errors
-     * @return bool
-     */
-    public function pre_save(array &$config = [], array &$errors = []): bool
-    {
-        return true;
     }
 
     /**
@@ -179,146 +205,34 @@ if (!class_exists('PluginConfig', false)) {
 }
 
 /**
- * Mock Form class (for PluginConfig validation)
+ * Mock FormField: keeps the options it was created with, like osTicket's $ht.
  */
-class MockForm
+class FormField
 {
-    public function getField(string $name): MockFormField
-    {
-        return new MockFormField();
-    }
-}
-
-/**
- * Mock FormField class
- */
-class MockFormField
-{
-    public function addError(string $message): void
-    {
-        // No-op in mock
-    }
-}
-
-/**
- * Mock BooleanField class
- *
- * @phpstan-type BooleanFieldConfig array{id?: string, label?: string, configuration?: array<string, mixed>, default?: bool}
- */
-class BooleanField extends MockFormField
-{
-    /** @var BooleanFieldConfig */
-    private array $config;
+    /** @var array<string, mixed> */
+    private array $ht;
 
     /**
-     * @param BooleanFieldConfig $config
+     * @param array<string, mixed> $options
      */
-    public function __construct(array $config)
+    public function __construct(array $options = [])
     {
-        $this->config = $config;
+        $this->ht = $options;
     }
+
+    public function get(string $what, mixed $default = null): mixed
+    {
+        return $this->ht[$what] ?? $default;
+    }
+}
+
+/**
+ * Mock BooleanField class (checkbox)
+ */
+class BooleanField extends FormField
+{
 }
 
 if (!class_exists('BooleanField', false)) {
     class_alias(BooleanField::class, 'BooleanField');
-}
-
-/**
- * Mock TextboxField class
- *
- * @phpstan-type TextboxFieldConfig array{id?: string, label?: string, configuration?: array<string, mixed>, default?: string}
- */
-class TextboxField extends MockFormField
-{
-    /** @var TextboxFieldConfig */
-    private array $config;
-
-    /**
-     * @param TextboxFieldConfig $config
-     */
-    public function __construct(array $config)
-    {
-        $this->config = $config;
-    }
-}
-
-if (!class_exists('TextboxField', false)) {
-    class_alias(TextboxField::class, 'TextboxField');
-}
-
-/**
- * Mock osTicket main class with header injection support
- */
-class MockOsTicket
-{
-    /** @var array<string, string> */
-    private array $headers = [];
-
-    public function addExtraHeader(string $header, bool $pjax_script = false): void
-    {
-        $this->headers[md5($header)] = $header;
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function getExtraHeaders(): array
-    {
-        return $this->headers;
-    }
-
-    public function clearHeaders(): void
-    {
-        $this->headers = [];
-    }
-}
-
-/**
- * Mock Signal system (osTicket's event system)
- */
-class Signal
-{
-    /** @var array<string, array<callable>> */
-    private static array $handlers = [];
-
-    public static function connect(string $signal, callable $callback): void
-    {
-        if (!isset(self::$handlers[$signal])) {
-            self::$handlers[$signal] = [];
-        }
-        self::$handlers[$signal][] = $callback;
-    }
-
-    public static function send(string $signal, mixed ...$args): void
-    {
-        if (!isset(self::$handlers[$signal])) {
-            return;
-        }
-
-        foreach (self::$handlers[$signal] as $callback) {
-            call_user_func_array($callback, $args);
-        }
-    }
-
-    /**
-     * @return array<callable>
-     */
-    public static function getHandlers(string $signal): array
-    {
-        return self::$handlers[$signal] ?? [];
-    }
-
-    public static function clearHandlers(?string $signal = null): void
-    {
-        if ($signal === null) {
-            self::$handlers = [];
-        } else {
-            self::$handlers[$signal] = [];
-        }
-    }
-}
-
-// Make Signal available globally
-if (!class_exists('Signal', false)) {
-    class_alias(Signal::class, 'Signal');
 }

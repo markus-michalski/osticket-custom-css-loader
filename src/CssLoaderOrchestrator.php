@@ -6,7 +6,6 @@ namespace CustomCssLoader;
 
 use CustomCssLoader\Context\ContextDetectorInterface;
 use CustomCssLoader\Discovery\CssFileDiscoveryInterface;
-use CustomCssLoader\Discovery\CssFileInfo;
 use CustomCssLoader\Injection\InjectionStrategyInterface;
 use CustomCssLoader\Rendering\CssRendererInterface;
 
@@ -38,8 +37,7 @@ class CssLoaderOrchestrator
         private readonly ContextDetectorInterface $contextDetector,
         private readonly CssFileDiscoveryInterface $discovery,
         private readonly CssRendererInterface $renderer,
-        private readonly InjectionStrategyInterface $injectionStrategy,
-        private bool $enabled = true
+        private readonly InjectionStrategyInterface $injectionStrategy
     ) {
     }
 
@@ -53,10 +51,6 @@ class CssLoaderOrchestrator
      */
     public function prepare(): void
     {
-        if (!$this->enabled) {
-            return;
-        }
-
         $context = $this->contextDetector->detect();
 
         if ($context === null) {
@@ -106,27 +100,6 @@ class CssLoaderOrchestrator
     }
 
     /**
-     * Enable or disable CSS loading.
-     *
-     * @param bool $enabled
-     * @return void
-     */
-    public function setEnabled(bool $enabled): void
-    {
-        $this->enabled = $enabled;
-    }
-
-    /**
-     * Check if CSS loading is enabled.
-     *
-     * @return bool
-     */
-    public function isEnabled(): bool
-    {
-        return $this->enabled;
-    }
-
-    /**
      * Clear pending CSS links (for testing).
      *
      * @return void
@@ -135,35 +108,5 @@ class CssLoaderOrchestrator
     {
         $this->pendingCssLinks = [];
         $this->prepared = false;
-    }
-
-    /**
-     * Get the context detector.
-     *
-     * @return ContextDetectorInterface
-     */
-    public function getContextDetector(): ContextDetectorInterface
-    {
-        return $this->contextDetector;
-    }
-
-    /**
-     * Get the discovery service.
-     *
-     * @return CssFileDiscoveryInterface
-     */
-    public function getDiscovery(): CssFileDiscoveryInterface
-    {
-        return $this->discovery;
-    }
-
-    /**
-     * Get the renderer.
-     *
-     * @return CssRendererInterface
-     */
-    public function getRenderer(): CssRendererInterface
-    {
-        return $this->renderer;
     }
 }
