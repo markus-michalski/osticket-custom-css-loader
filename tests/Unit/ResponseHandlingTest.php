@@ -153,6 +153,8 @@ class ResponseHandlingTest extends TestCase
         $discard = PHP_OUTPUT_HANDLER_START | PHP_OUTPUT_HANDLER_CLEAN;
         $this->assertSame('', CustomCssLoaderPlugin::injectPreparedCss('discarded', [], $discard));
         $this->assertSame('', CustomCssLoaderPlugin::injectPreparedCss('<html><he', [], PHP_OUTPUT_HANDLER_FLUSH));
+        $page = CustomCssLoaderPlugin::injectPreparedCss('ad></head></html>', [], PHP_OUTPUT_HANDLER_FINAL);
+        $this->assertStringStartsWith('<html><head>', $page);
     }
 
     #[Test]
@@ -171,7 +173,7 @@ class ResponseHandlingTest extends TestCase
     }
 
     #[Test]
-    public function aLargeDownloadIsNotCollectedInMemory(): void
+    public function outputWrittenInPiecesIsNotCollectedInMemory(): void
     {
         $body = $this->serveWithPlugin(
             "ini_set('memory_limit', '16M'); header('Content-Type: text/csv');",
